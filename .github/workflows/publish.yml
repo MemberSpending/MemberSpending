@@ -1,0 +1,21 @@
+name: publish
+# Puts the finished, already checked site online. The site is built and checked on the owner's computer
+# (the House Clerk refuses GitHub's machines) and uploaded as site.tar.gz on the "live" release.
+on: { workflow_dispatch: }
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: publish }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.go.outputs.page_url }}" }
+    steps:
+      - name: Get the finished site
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download live -R ${{ github.repository }} -p site.tar.gz
+          mkdir site && tar -xzf site.tar.gz -C site
+          test "$(find site -name index.html | wc -l)" -gt 3000
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: go
+        uses: actions/deploy-pages@v5
