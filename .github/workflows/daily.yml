@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   run:
-    permissions: { contents: write }
+    permissions: { contents: write, pages: write, id-token: write }
     uses: ./.github/workflows/build.yml
     with: { sources: "members votes senate_votes bills senate_bills" }
     secrets: inherit

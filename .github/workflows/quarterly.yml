@@ -7,7 +7,7 @@ on:
     paths: ["data/raw/sod/**"]
 jobs:
   run:
-    permissions: { contents: write }
+    permissions: { contents: write, pages: write, id-token: write }
     uses: ./.github/workflows/build.yml
     with: { sources: "members", sod: true }
     secrets: inherit

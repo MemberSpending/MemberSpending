@@ -8,5 +8,5 @@ jobs:
     if: vars.LIVE == 'yes' || github.event_name == 'workflow_dispatch'   # schedules stay off until LIVE is set to yes
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/last_checked.py heartbeat

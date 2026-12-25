@@ -8,13 +8,14 @@ jobs:
   build:
     if: vars.LIVE == 'yes' || github.event_name == 'workflow_dispatch'   # schedules stay off until LIVE is set to yes
     runs-on: ubuntu-latest
-    permissions: { contents: write }
+    permissions: { contents: write, pages: write, id-token: write }
+    environment: { name: github-pages }
     concurrency: { group: site-build }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             data/raw/*.json
@@ -40,12 +41,16 @@ jobs:
       - name: Build and check (a failed check keeps the old site up)
         env: { GA4_ID: "${{ vars.GA4_ID }}", INDEXNOW_KEY: "${{ secrets.INDEXNOW_KEY }}" }
         run: python3 scripts/build_site.py && python3 scripts/checks.py && python3 scripts/audit.py
-      - name: Deploy only when data changed or run by hand
-        if: steps.data.outputs.changed == 'true' || github.event_name != 'schedule'
-        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CF_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CF_ACCOUNT_ID }}" }
-        run: npx --yes wrangler@4 pages deploy site --project-name memberspending --branch main
+      # Publishing to GitHub Pages stays off until the repository variable LIVE is set to yes.
+      - name: Pack the site
+        if: vars.LIVE == 'yes' && (steps.data.outputs.changed == 'true' || github.event_name != 'schedule')
+        uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - name: Publish to GitHub Pages
+        if: vars.LIVE == 'yes' && (steps.data.outputs.changed == 'true' || github.event_name != 'schedule')
+        uses: actions/deploy-pages@v5
       - name: Tell search engines
-        if: steps.data.outputs.changed == 'true'
+        if: vars.LIVE == 'yes' && steps.data.outputs.changed == 'true'
         env: { KEY: "${{ secrets.INDEXNOW_KEY }}" }
         run: |
           [ -z "$KEY" ] || python3 -c "import json,os,re,urllib.request as u; L=re.findall('<loc>(.*?)</loc>',open('site/sitemap.xml').read()); u.urlopen(u.Request('https://api.indexnow.org/indexnow',json.dumps({'host':'memberspending.com','key':os.environ['KEY'],'urlList':L[:10000]}).encode(),{'Content-Type':'application/json'}))"

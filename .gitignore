@@ -1,6 +1,6 @@
 data/build/
 data/raw/*
-# House files list staff names, so they stay out of the repository
+!data/raw/sod/
 site/
 __pycache__/
 .DS_Store
