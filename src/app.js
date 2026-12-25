@@ -89,7 +89,7 @@
   });
   var fmt = function (k, v) { return v === null ? 'n/a' : k === '$' ? (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US') : k === '%' ? v.toFixed(1) + '%' : k === '1' ? v.toFixed(1) : v.toLocaleString('en-US'); };
   var el = function (t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; };
-  var tale = function (T, L, A, B, skip) {
+  var tale = function (T, L, A, B, skip, U) {
     // Leave out a line neither side has a number for (or, with skip, one the right side does not have).
     var n = 0, a2 = [], b2 = [];
     L = L.filter(function (t) { if (typeof t === 'string') return true; var a = A[n], b = B[n++], ok = b !== null || (!skip && a !== null); if (ok) { a2.push(a); b2.push(b); } return ok; });
@@ -97,7 +97,7 @@
     var i = 0; T.tBodies[0].replaceChildren.apply(T.tBodies[0], L.map(function (t) {
       var tr = el('tr'), h; if (typeof t === 'string') { tr.className = 'g'; h = el('th', '', t); h.colSpan = 3; tr.append(h); return tr; }
       var a = A[i], b = B[i++], m = Math.max(a || 0, b || 0) || 1, td = function (v) { var d = el('td'); d.append(el('b', '', fmt(t[1], v)), el('i')); d.style.setProperty('--w', Math.max(0, (v || 0) / m)); return d; };
-      h = el('th', '', t[0]); h.scope = 'row'; tr.append(td(a), h, td(b)); return tr;
+      h = el('th'); h.scope = 'row'; if (U && U[t[0]]) { var k = el('a', '', t[0]); k.href = U[t[0]]; h.append(k); } else h.textContent = t[0]; tr.append(td(a), h, td(b)); return tr;
     }));
   };
   // Our own picker in place of the browser's dropdown. The hidden <select> still holds the choice, so everything else works as before.
@@ -174,7 +174,7 @@
     var two = all('#svs select'), names = all('#svs .tale th').map(function (t) { return t.textContent; });
     two.forEach(function (x) { picker(x, { find: 'Find a state', width: 280, item: function (i, v) { return { name: v.text }; } }); x.addEventListener('change', function () { load('/data/matchups.json').then(function (D) {
       var L = D.T.l.filter(function (t) { return typeof t !== 'string'; }), ix = names.map(function (n) { return L.findIndex(function (t) { return t[0] === n; }); }), row = function (s) { var r = D.T.r.filter(function (r) { return r[1] === s.value; })[0]; return ix.map(function (i) { return r[5][i]; }); };
-      tale($('#svs .tale'), ix.map(function (i) { return L[i]; }), row(two[0]), row(two[1]));
+      tale($('#svs .tale'), ix.map(function (i) { return L[i]; }), row(two[0]), row(two[1]), false, D.U.H);
     }); }); });
   }
   var deck = $('#deck');
@@ -221,8 +221,8 @@
         if (who[c.k] === 'T') { p.className = 'pic sy0'; var m0 = el('img'); m0.alt = ''; m0.src = '/art/state/' + r[4].toLowerCase() + '.svg'; p.append(m0); }
         if (r[0]) { p.src = '/photos/m/' + r[0] + '.webp'; p.alt = ''; } $('.pic', d).replaceWith(p); d.className = 'side ' + tint; a.textContent = r[1]; a.href = r[3]; if (who[c.k] !== 'T') $('small', d).textContent = r[4];
         c.sel[i].selectedIndex = j; var A = c.set[c.sel[0].selectedIndex], T = $('.tale', S[n]);
-        if (c.k === 'boss') { tale(T, D.B, D.B.map(function () { return A[6]; }), A[7], true); all('th[scope=row]', T).forEach(function (h) { var v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); v.setAttribute('class', 'ji'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/art/jobs.svg#' + h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')); v.append(u); h.prepend(v); }); }
-        else tale(T, D[who[c.k]].l, A[5], c.set[c.sel[1].selectedIndex][5]);
+        if (c.k === 'boss') { tale(T, D.B, D.B.map(function () { return A[6]; }), A[7], true, D.U.H); all('th[scope=row]', T).forEach(function (h) { var v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); v.setAttribute('class', 'ji'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/art/jobs.svg#' + h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')); v.append(u); h.prepend(v); }); }
+        else tale(T, D[who[c.k]].l, A[5], c.set[c.sel[1].selectedIndex][5], false, who[c.k] === 'S' ? D.U.S : D.U.H);
         near(n, i); if (dealt) return; hit(n, i); kept.on[n] = c.sel.map(function (s) { return c.set[s.selectedIndex][3]; }); keep();
       };
       // Nobody is the default. Each hour everyone gets a new random draw; anyone with a photo and office spending on file can come up. A missing figure shows n/a.

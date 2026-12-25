@@ -39,7 +39,7 @@ jobs:
         run: python3 scripts/last_checked.py
       - run: pip install pillow   # makes the small WebP photos
       - name: Build and check (a failed check keeps the old site up)
-        env: { GA4_ID: "${{ vars.GA4_ID }}", INDEXNOW_KEY: "${{ secrets.INDEXNOW_KEY }}" }
+        env: { GTM_ID: GTM-NZ9Z5N9H, INDEXNOW_KEY: "${{ secrets.INDEXNOW_KEY }}" }
         run: python3 scripts/build_site.py && python3 scripts/checks.py && python3 scripts/audit.py
       # Publishing to GitHub Pages stays off until the repository variable LIVE is set to yes.
       - name: Pack the site
