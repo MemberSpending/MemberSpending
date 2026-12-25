@@ -206,7 +206,14 @@ rurl = lambda k: f"/category/{slug(k[4:])}/" if k.startswith("cat:") else f"/ran
 # ---------- html
 PAGES = []; TAPE = ""
 GID = os.environ.get("GTM_ID", ""); INKEY = os.environ.get("INDEXNOW_KEY", "")
-GA = f'''<script async src="https://www.googletagmanager.com/gtm.js?id={GID}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments)}}gtag("js",new Date())</script>''' if GID else ""   # only in the published copy: scripts/publish.sh sets GTM_ID
+# Google tag. Owner switch (see CLAUDE.md "Owner switch (GA4)"): this inline check runs before gtm.js is added.
+# ?owner-gradi-7429 saves localStorage owner-gradi-7429=1 and the tag is never loaded on that device; =off removes it.
+# The tag loads only on memberspending.com (and www), unless localStorage ga-local is set (browser tests).
+OWNER_KEY = "owner-gradi-7429"
+GA = ('<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());'
+      '(function(){var k="%s",o=null,t=null;try{var m=new URLSearchParams(location.search).get(k);if(m!==null){if(m==="off")localStorage.removeItem(k);else localStorage.setItem(k,"1")}o=localStorage.getItem(k);t=localStorage.getItem("ga-local")}catch(e){}'
+      'if(o)return;if(!/(^|\\.)memberspending\\.com$/.test(location.hostname)&&!t)return;'
+      'var s=document.createElement("script");s.async=true;s.src="https://www.googletagmanager.com/gtm.js?id=%s";document.head.appendChild(s)})()</script>' % (OWNER_KEY, GID)) if GID else ""   # only in the published copy: scripts/publish.sh sets GTM_ID
 # The version is the moment the site was built, so it changes by itself every time.
 from zoneinfo import ZoneInfo
 BUILT = dt.datetime.now(ZoneInfo("America/New_York"))
