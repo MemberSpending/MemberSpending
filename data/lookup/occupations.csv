@@ -1,0 +1,21 @@
+pattern,group
+"lawyer|attorney|prosecutor|jurist|solicitor",Lawyer
+"physician|surgeon|doctor|psychiatrist|pediatric|urolog|ophthalmolog|gyn|radiolog",Doctor
+"dentist",Dentist
+"nurse",Nurse
+"pharmacist",Pharmacist
+"entrepreneur|business|restaurateur|executive|manager|real estate",Business
+"farmer|rancher|agricultur",Farmer or rancher
+"military|soldier|army|navy|marine|air force|officer of|aviator|pilot|SEAL",Military
+"teacher|professor|educator|academic|lecturer",Educator
+"police|sheriff|law enforcement",Law enforcement
+"engineer",Engineer
+"journalist|news|television|radio|presenter|broadcast",Journalist or broadcaster
+"social worker",Social worker
+"accountant|banker|economist|financ|investor",Finance
+"scientist|physicist|chemist|biolog|mathematician|researcher",Scientist
+"activist|organizer|community",Community organizer or activist
+"writer|author",Writer
+"judge",Judge
+"american football|baseball|basketball|athlete|player|fighter|martial|hockey|coach",Athlete or coach
+"minister|pastor|priest|cleric|preacher",Clergy

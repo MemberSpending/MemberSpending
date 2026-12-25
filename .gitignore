@@ -1,0 +1,7 @@
+data/build/
+data/raw/*
+# House files list staff names, so they stay out of the repository
+site/
+__pycache__/
+.DS_Store
+.venv/

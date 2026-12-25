@@ -1,0 +1,11 @@
+name: weekly
+on:
+  schedule:
+    - cron: "43 12 * * 1"
+  workflow_dispatch:
+jobs:
+  run:
+    permissions: { contents: write }
+    uses: ./.github/workflows/build.yml
+    with: { sources: "members photos senate_photos former_photos fec awards agencies wikidata" }
+    secrets: inherit

@@ -1,0 +1,56 @@
+name: build
+on:
+  workflow_call:
+    inputs:
+      sources: { type: string, required: true }
+      sod: { type: boolean, default: false }
+jobs:
+  build:
+    if: vars.LIVE == 'yes' || github.event_name == 'workflow_dispatch'   # schedules stay off until LIVE is set to yes
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    concurrency: { group: site-build }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/*.json
+            data/raw/photos
+            data/raw/votes
+            data/raw/senate
+            data/raw/bills
+            data/raw/fec
+            data/raw/census/cd119_zcta.txt
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - name: New House spending files (stops on a 403)
+        if: inputs.sod
+        run: python3 scripts/fetch_sod.py 8
+      - name: Fetch this schedule's sources, or everything on a cold cache
+        run: |
+          if [ -f data/raw/wikidata.json ] && [ -f data/raw/agencies.json ]; then python3 scripts/fetch_other.py ${{ inputs.sources }}
+          else python3 scripts/fetch_other.py members photos senate_photos former_photos votes senate_votes bills senate_bills fec census awards agencies wikidata; fi
+      - run: python3 scripts/parse_sod.py && python3 scripts/parse_other.py
+      - id: data
+        run: python3 scripts/last_checked.py
+      - run: pip install pillow   # makes the small WebP photos
+      - name: Build and check (a failed check keeps the old site up)
+        env: { GA4_ID: "${{ vars.GA4_ID }}", INDEXNOW_KEY: "${{ secrets.INDEXNOW_KEY }}" }
+        run: python3 scripts/build_site.py && python3 scripts/checks.py && python3 scripts/audit.py
+      - name: Deploy only when data changed or run by hand
+        if: steps.data.outputs.changed == 'true' || github.event_name != 'schedule'
+        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CF_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CF_ACCOUNT_ID }}" }
+        run: npx --yes wrangler@4 pages deploy site --project-name memberspending --branch main
+      - name: Tell search engines
+        if: steps.data.outputs.changed == 'true'
+        env: { KEY: "${{ secrets.INDEXNOW_KEY }}" }
+        run: |
+          [ -z "$KEY" ] || python3 -c "import json,os,re,urllib.request as u; L=re.findall('<loc>(.*?)</loc>',open('site/sitemap.xml').read()); u.urlopen(u.Request('https://api.indexnow.org/indexnow',json.dumps({'host':'memberspending.com','key':os.environ['KEY'],'urlList':L[:10000]}).encode(),{'Content-Type':'application/json'}))"
+      - name: Commit the check record
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/last_checked.json data/source_fingerprints.json data/raw/sod
+          git commit -m "chore: last checked $(date -u +%F)" && git pull --rebase && git push || true

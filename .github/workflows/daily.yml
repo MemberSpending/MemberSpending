@@ -1,0 +1,11 @@
+name: daily
+on:
+  schedule:
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+jobs:
+  run:
+    permissions: { contents: write }
+    uses: ./.github/workflows/build.yml
+    with: { sources: "members votes senate_votes bills senate_bills" }
+    secrets: inherit

@@ -1,0 +1,32 @@
+"""Exit 1 if the built site breaks a rule: dead links, staff names, loaded words, missing notices."""
+import csv, re, sys, json, html, pathlib
+ROOT = pathlib.Path(__file__).resolve().parent.parent; S = ROOT / "site"; bad = []
+P = {f: f.read_text() for f in S.rglob("*.html")}
+members = json.loads((S / "data/members.json").read_text())
+if not 530 <= len(members) <= 590: bad.append(f"member count {len(members)}")
+def ok(u):
+    u = u.split("#")[0].split("?")[0]
+    if not u: return True
+    p = S / u.strip("/"); return (p / "index.html").exists() if u.endswith("/") else p.is_file()
+links = {u for t in P.values() for u in re.findall(r'(?:href|src)="?(/[^"\s>]*)', t)}
+bad += [f"dead link {u}" for u in links if not ok(u)]
+staff = set()
+for f in (ROOT / "data/raw/sod").glob("*_detail.csv"):
+    for r in csv.reader(open(f, encoding="latin1")):
+        if len(r) > 16 and r[16].startswith("11") and len(r[11].split()) > 1: staff.add(" ".join(r[11].upper().split()))
+WORD = re.compile(r"\b(wasteful|wasted|stingy|overpaid|frugal|lazy|no-show|traitor|rebel|brought home|biggest spender|senile)\b", re.I)
+mem = {" ".join(sorted(re.findall(r"[A-Z]+", m[0].upper()))) for m in members}
+for f, t in P.items():
+    t = re.sub(r'<a href="/votes/.*?</a>|<h1 class="vt">.*?</h1>|<title>.*?</title>|<a href="https://www.congress.gov.*?</a>', " ", t, flags=re.S)   # official bill titles are quoted as is
+    txt = html.unescape(re.sub(r"<[^>]+>", "\n", t)); n = f.relative_to(S)
+    if "Not affiliated with the U.S. House" not in txt: bad.append(f"{n}: no notice")
+    if w := WORD.search(txt): bad.append(f"{n}: word '{w.group()}'")
+    if re.search(r"\b(nan|None|undefined)\b(?! *$)", txt.replace("None\n", "")): bad.append(f"{n}: empty value")
+    for line in txt.split("\n"):
+        k = " ".join(line.upper().split())
+        if k in staff: bad.append(f"{n}: staff name shown: {k}")
+MAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # our address must never be readable in any file
+for f in S.rglob("*"):
+    if f.suffix in (".html", ".js", ".css", ".json", ".xml", ".txt", ".svg") and (m := MAIL.search(f.read_text(errors="ignore"))): bad.append(f"{f.relative_to(S)}: email address shown: {m.group()}")
+print(len(P), "pages,", len(links), "internal links,", len(staff), "staff names tested,", len(bad), "problems"); print("\n".join(bad[:25]))
+sys.exit(bool(bad))

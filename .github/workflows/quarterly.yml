@@ -1,0 +1,13 @@
+name: quarterly
+on:
+  schedule:
+    - cron: "37 13 1,15 2,5,8,11 *"
+  workflow_dispatch:
+  push:
+    paths: ["data/raw/sod/**"]
+jobs:
+  run:
+    permissions: { contents: write }
+    uses: ./.github/workflows/build.yml
+    with: { sources: "members", sod: true }
+    secrets: inherit
