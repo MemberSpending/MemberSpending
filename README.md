@@ -9,7 +9,7 @@
 
 Look and behavior: `src/style.css`, `src/app.js`. Groupings: `data/lookup/`.
 
-When district lines change: update the Census file names in `scripts/fetch_zip_pop.sh`, then run it and `scripts/zip_lookup.py`.
+When a new Congress has new district lines: put the Census block file and outlines in `data/raw/census/`, then run `.venv/bin/python scripts/new_lines.py 120` (needs `pip install shapely`).
 
 Senate spending (twice a year): put the Report of the Secretary of the Senate PDFs in `data/raw/senate_sos/`, then run `.venv/bin/python scripts/parse_senate_sos.py` (needs `pip install pypdfium2`). The result is saved in `data/lookup/senate_spend.json`.
 

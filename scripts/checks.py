@@ -21,6 +21,7 @@ for f, t in P.items():
     txt = html.unescape(re.sub(r"<[^>]+>", "\n", t)); n = f.relative_to(S)
     if "Not affiliated with the U.S. House" not in txt: bad.append(f"{n}: no notice")
     if m := re.search(r"\{(?:G\.|N\b|THIS|SINCE|nth)", t): bad.append(f"{n}: unfilled text {t[m.start():m.start()+30]}")
+    if any(float(x) > 100.1 for x in re.findall(r'style="width:([\d.]+)%', t)): bad.append(f"{n}: a bar is wider than its box")
     if w := WORD.search(txt): bad.append(f"{n}: word '{w.group()}'")
     if re.search(r"\b(nan|None|undefined)\b(?! *$)", txt.replace("None\n", "")): bad.append(f"{n}: empty value")
     for line in txt.split("\n"):

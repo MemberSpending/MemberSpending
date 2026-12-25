@@ -305,7 +305,7 @@ def rank_page(key):
     ties = len(set(vals[-10:])) == 1 and vals.count(vals[-1]) > 20
     noun = {"House": "House members", "Senate": "senators", "House and Senate": "members"}[CHAMBER(key)]
     if ties:   # a big tie at the bottom: show how the numbers split, then a photo of everyone in the tie
-        split_ = Counter(vals); V9 = sorted(split_, reverse=True); V9 = V9 if len(V9) <= 7 else V9[:3] + V9[-3:]; mx = max(split_.values()); rest = len(vals) - sum(split_[v] for v in V9)
+        split_ = Counter(vals); V9 = sorted(split_, reverse=True); V9 = V9 if len(V9) <= 7 else V9[:3] + V9[-3:]; rest = len(vals) - sum(split_[v] for v in V9); mx = max([rest] + [split_[v] for v in V9])
         many = "senators" if noun == "senators" else "members"; one = many[:-1]
         line = lambda v, n: f'<div class="bar"><span>{v}</span><span class="track"><span class="fill" style="width:{max(1, 100 * n / mx):.1f}%"></span></span><span>{n} {one if n == 1 else many}</span></div>'
         bars = [line(r["fmt"](v), split_[v]) for v in V9]
