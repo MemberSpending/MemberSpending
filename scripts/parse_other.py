@@ -1,22 +1,24 @@
 """Votes, bills, FEC, ZIPs -> data/build/*.json"""
 import csv, json, re, io, zipfile, pathlib, datetime as dt, xml.etree.ElementTree as ET
 from collections import defaultdict, Counter
+import congress as G
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW, OUT = ROOT / "data/raw", ROOT / "data/build"; OUT.mkdir(exist_ok=True)
 CUR = [m for m in json.loads((RAW / "legislators-current.json").read_text()) if m["terms"][-1]["type"] == "rep"]
 IDS = {m["id"]["bioguide"]: m for m in CUR}
 SEN = {m["id"]["bioguide"]: m for m in json.loads((RAW / "legislators-current.json").read_text()) if m["terms"][-1]["type"] == "sen"}
-FORMER = {m["id"]["bioguide"]: m for m in json.loads((RAW / "legislators-historical.json").read_text()) if m["terms"][-1]["end"] >= "2025-01-04" and m["terms"][-1]["type"] in ("rep", "sen")}
+FORMER = {m["id"]["bioguide"]: m for m in json.loads((RAW / "legislators-historical.json").read_text()) if m["terms"][-1]["end"] >= G.SINCE and m["terms"][-1]["type"] in ("rep", "sen")}
 IDS.update({b: m for b, m in FORMER.items() if m["terms"][-1]["type"] == "rep"}); SEN.update({b: m for b, m in FORMER.items() if m["terms"][-1]["type"] == "sen"})
 ALL = {**IDS, **SEN}
-dump = lambda n, o: (OUT / n).write_text(json.dumps(o))
+def dump(n, o, c=None):
+    p = OUT / n if c in (None, G.R) else OUT / f"old/{c}/{n}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(o))
 
-def votes():
+def votes(c):
     caucus = {b: m["terms"][-1].get("caucus", m["terms"][-1]["party"])[0] for b, m in IDS.items()}
     M = defaultdict(lambda: {"held": 0, "missed": 0, "held_y": 0, "missed_y": 0, "pl": 0, "pl_with": 0})
-    n = Counter(); last = None; line = 0; newest = max(p.name for p in (RAW / "votes").iterdir() if p.is_dir())
+    n = Counter(); last = None; line = 0; F = [f for y in (G.y0(c), G.y0(c) + 1) for f in sorted((RAW / f"votes/{y}").glob("*.xml"))]; newest = F[-1].parent.name
     rolls = []
-    for f in sorted((RAW / "votes").glob("*/*.xml")):
+    for f in F:
         R = ET.parse(f).getroot(); y = f.parent.name; n[y] += 1
         d = dt.datetime.strptime(R.findtext(".//action-date"), "%d-%b-%Y").date(); last = max(last or d, d)
         V = [(v.find("legislator").get("name-id"), v.find("legislator").get("party"), v.findtext("vote")) for v in R.iter("recorded-vote")]
@@ -36,11 +38,11 @@ def votes():
             if pl and x in side:
                 p = p if p in "DR" else caucus[b]
                 m["pl"] += 1; m["pl_with"] += side[x] * t[p] > 0
-    dump("rolls.json", rolls)
-    dump("votes.json", {"members": M, "last": str(last), "count": n, "party_line": line}); print("votes", dict(n), line, last)
+    dump("rolls.json", rolls, c)
+    dump("votes.json", {"members": M, "last": str(last), "count": n, "party_line": line}, c); print(c, "votes", dict(n), line, last)
 
-def senate():
-    P = {"100": "D", "200": "R", "328": "I"}; rd = lambda k: csv.DictReader(open(RAW / f"senate/S119_{k}.csv", encoding="utf8"))
+def senate(c):
+    P = {"100": "D", "200": "R", "328": "I"}; rd = lambda k: csv.DictReader(open(RAW / f"senate/S{c}_{k}.csv", encoding="utf8"))
     who = {}
     for m in rd("members"):
         if m["chamber"] == "Senate": who[m["icpsr"]] = (m["bioguide_id"], m["bioname"].split(",")[0].title(), P.get(m["party_code"], "I"), m["state_abbrev"])
@@ -49,12 +51,12 @@ def senate():
             if w[0] == b: who[k] = (b, m["name"]["last"], w[2], w[3])
     cast = defaultdict(list)
     for v in rd("votes"):
-        c = int(v["cast_code"])
-        if v["chamber"] == "Senate" and c and v["icpsr"] in who: cast[v["rollnumber"]].append([*who[v["icpsr"]], "Yea" if c < 4 else "Nay" if c < 7 else "Present" if c < 9 else "Not Voting"])
+        k = int(v["cast_code"])
+        if v["chamber"] == "Senate" and k and v["icpsr"] in who: cast[v["rollnumber"]].append([*who[v["icpsr"]], "Yea" if k < 4 else "Nay" if k < 7 else "Present" if k < 9 else "Not Voting"])
     rolls = []; M = defaultdict(lambda: {"held": 0, "missed": 0, "held_y": 0, "missed_y": 0, "pl": 0, "pl_with": 0}); line = 0
     R = [r for r in rd("rollcalls") if r["chamber"] == "Senate"]; newest = max(r["date"] for r in R)[:4]
     for r in R:
-        V = sorted(cast[r["rollnumber"]], key=lambda v: v[1]); y = str(2024 + int(r["session"])); side = {"Yea": 1, "Nay": -1}
+        V = sorted(cast[r["rollnumber"]], key=lambda v: v[1]); y = str(G.y0(c) - 1 + int(r["session"])); side = {"Yea": 1, "Nay": -1}
         t = {p: sum(side.get(v[4], 0) for v in V if v[2] == p) for p in "DR"}; pl = t["D"] * t["R"] < 0; line += pl
         rolls.append({"y": y, "n": int(r["clerk_rollnumber"]), "date": r["date"], "q": r["vote_question"], "bill": re.sub(r"^([A-Z]+)(\d.*)$", r"\1 \2", r["bill_number"]), "desc": r["vote_desc"] or r["dtl_desc"], "result": r["vote_result"], "amdt": "", "pl": pl,
             "maj": {p: "Yea" if t[p] > 0 else "Nay" if t[p] < 0 else "" for p in "DR"}, "v": V})
@@ -65,27 +67,27 @@ def senate():
             if pl and v in side:
                 p = p if p in "DR" else SEN[b]["terms"][-1].get("caucus", "D")[0]
                 m["pl"] += 1; m["pl_with"] += side[v] * t[p] > 0
-    dump("senate.json", {"members": M, "last": max(r["date"] for r in R), "count": len(rolls), "party_line": line, "rolls": rolls}); print("senate", len(rolls), line, len(M), [m["name"]["last"] for b, m in SEN.items() if b not in M])
+    dump("senate.json", {"members": M, "last": max(r["date"] for r in R), "count": len(rolls), "party_line": line, "rolls": rolls}, c); print(c, "senate", len(rolls), line, len(M), [m["name"]["last"] for b, m in SEN.items() if b not in M])
 
-def bills():
+def bills(c):
     M = defaultdict(lambda: {"sponsored": 0, "passed": 0, "law": 0, "cosponsored": 0, "laws": []}); latest = ""
     for t in ("hr", "hjres", "s", "sjres"):
-        z = zipfile.ZipFile(RAW / f"bills/{t}.zip")
+        z = zipfile.ZipFile(RAW / f"bills/{c}/{t}.zip")
         for n in z.namelist():
             B = ET.fromstring(z.read(n)).find("bill")
             latest = max(latest, B.findtext("updateDate")[:10])
-            for c in B.findall("cosponsors/item"):
-                if not c.findtext("sponsorshipWithdrawnDate"): M[c.findtext("bioguideId")]["cosponsored"] += 1
+            for a in B.findall("cosponsors/item"):
+                if not a.findtext("sponsorshipWithdrawnDate"): M[a.findtext("bioguideId")]["cosponsored"] += 1
             codes = {a.findtext("actionCode") for a in B.findall("actions/item")}
             law = B.find("laws/item") is not None
             for s in B.findall("sponsors/item"):
                 m = M[s.findtext("bioguideId")]; m["sponsored"] += 1
                 m["passed"] += (("17000" in codes) if t[0] == "s" else bool(codes & {"8000", "H37300", "H37100"})) or law; m["law"] += law
                 if law: m["laws"].append([t, B.findtext("number"), B.findtext("title")])
-    dump("bills.json", {"members": {b: M[b] for b in ALL}, "updated": latest}); print("bills", latest, sum(m["law"] for m in M.values()))
+    dump("bills.json", {"members": {b: M[b] for b in ALL}, "updated": latest}, c); print(c, "bills", latest, sum(m["law"] for m in M.values()))
 
 def fec():
-    rd = lambda f: (l.split("|") for l in io.TextIOWrapper((lambda z: z.open(z.namelist()[0]))(zipfile.ZipFile(RAW / f"fec/{f}26.zip")), "latin1"))
+    rd = lambda f: (l.split("|") for l in io.TextIOWrapper((lambda z: z.open(z.namelist()[0]))(zipfile.ZipFile(RAW / f"fec/{f}{G.CYCLE % 100}.zip")), "latin1"))
     W = {r[0]: r for r in rd("weball")}
     C = {r[0]: (r[1], r[9]) for r in rd("cm")}
     want = {}
@@ -117,4 +119,5 @@ def zips():
         out[z] = [d for a, d in sorted(L, reverse=True) if a / tot >= .002] or [max(L)[1]]
     dump("zips.json", out); print("zips", len(out), "split", sum(len(v) > 1 for v in out.values()), out.get("30303"), out.get("10001"))
 
-votes(); senate(); bills(); fec(); zips()
+for c in (*G.OLD, G.R): votes(c); senate(c); bills(c)
+fec(); zips()

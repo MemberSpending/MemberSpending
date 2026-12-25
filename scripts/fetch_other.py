@@ -4,8 +4,8 @@ import sys, json, re, time, datetime, pathlib, urllib.request, urllib.parse, url
 from concurrent.futures import ThreadPoolExecutor
 RAW = pathlib.Path(__file__).resolve().parent.parent / "data/raw"
 UA = "MemberSpending.com data build"
-YEARS = (2025, 2026)  # sessions of the current Congress
-CYCLE = 2026
+import congress as C
+YY = C.WANT % 100; SPANC = range(C.R, C.N + 1)   # the Congress shown now, plus the new one while it fills up
 
 def get(url, body=None, tries=3):
     h = {"User-Agent": UA}
@@ -54,23 +54,34 @@ def votes():
         d = get(f"https://clerk.house.gov/evs/{y}/roll{n:03d}.xml")
         if b"<rollcall-vote" not in d: return False
         p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(d); return True
-    for y in YEARS:
+    for y in C.YEARS:
         n = 1
         while all(pool(one, [(y, i) for i in range(n, n + 24)], 6)): n += 24
         print(y, len(list((RAW / f"votes/{y}").glob("*.xml"))), flush=True)
 
-def bills():
-    pool(lambda t: save(f"https://www.govinfo.gov/bulkdata/BILLSTATUS/119/{t}/BILLSTATUS-119-{t}.zip", f"bills/{t}.zip", True), ("hr", "hjres"), 2)
+def early(url, path, c):
+    """A new Congress's files don't exist for the first days. Not found is fine then, and only then. A refusal (403) always stops the run."""
+    try: save(url, path, True)
+    except urllib.error.HTTPError as e:
+        if e.code != 404 or c == C.R: raise
+        print("not out yet:", path)
+
+def billzips(kinds):
+    pool(lambda a: early(f"https://www.govinfo.gov/bulkdata/BILLSTATUS/{a[0]}/{a[1]}/BILLSTATUS-{a[0]}-{a[1]}.zip", f"bills/{a[0]}/{a[1]}.zip", a[0]), [(c, t) for c in SPANC for t in kinds], 2)
+def bills(): billzips(("hr", "hjres"))
+def senate_bills(): billzips(("s", "sjres"))
 
 def fec():
-    pool(lambda f: save(f"https://www.fec.gov/files/bulk-downloads/{CYCLE}/{f}26.zip", f"fec/{f}26.zip", True), ("weball", "pas2", "cm", "cn", "ccl"), 3)
+    # weball goes last: the site moves to a new cycle only when that file is here
+    for L in (("pas2", "cm", "cn", "ccl"), ("weball",)): pool(lambda f: save(f"https://www.fec.gov/files/bulk-downloads/{C.WANT}/{f}{YY}.zip", f"fec/{f}{YY}.zip", True), L, 3)
 
 def census():
     save("https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/tab20_cd11920_zcta520_natl.txt", "census/cd119_zcta.txt")
 
 API = "https://api.usaspending.gov/api/v2/search/"
 KINDS = {"grants": ["02", "03", "04", "05"], "contracts": ["A", "B", "C", "D"], "loans": ["07", "08"]}
-FYS = range(2022, 2027)
+LASTFY = C.TODAY.year - (C.TODAY.month < 10)   # newest finished federal budget year
+FYS = range(LASTFY - 4, LASTFY + 1)
 def period(fy): return [{"start_date": f"{fy-1}-10-01", "end_date": f"{fy}-09-30"}]
 
 def awards():
@@ -112,8 +123,8 @@ def sens():
 
 def senate_votes():
     """Voteview bulk files. senate.gov refuses automated downloads (403), so we don't fetch from it."""
-    for k in ("members", "votes", "rollcalls"):
-        save(f"https://voteview.com/static/data/out/{k}/S119_{k}.csv", f"senate/S119_{k}.csv", True)
+    for c in SPANC:
+        for k in ("members", "votes", "rollcalls"): early(f"https://voteview.com/static/data/out/{k}/S{c}_{k}.csv", f"senate/S{c}_{k}.csv", c)
 
 def senate_photos():
     def one(m):
@@ -122,12 +133,9 @@ def senate_photos():
         except urllib.error.HTTPError as e: return b, e.code
     print("missing photos:", [x for x in pool(one, sens()) if x])
 
-def senate_bills():
-    pool(lambda t: save(f"https://www.govinfo.gov/bulkdata/BILLSTATUS/119/{t}/BILLSTATUS-119-{t}.zip", f"bills/{t}.zip", True), ("s", "sjres"), 2)
-
 def former():
-    """Everyone who left during this Congress."""
-    return [m for m in json.loads((RAW / "legislators-historical.json").read_text()) if m["terms"][-1]["end"] >= f"{YEARS[0]}-01-04" and m["terms"][-1]["type"] in ("rep", "sen")]
+    """Everyone who left since this site's records begin."""
+    return [m for m in json.loads((RAW / "legislators-historical.json").read_text()) if m["terms"][-1]["end"] >= C.SINCE and m["terms"][-1]["type"] in ("rep", "sen")]
 
 def former_photos():
     def one(m):

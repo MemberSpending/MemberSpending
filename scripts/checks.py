@@ -2,8 +2,8 @@
 import csv, re, sys, json, html, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent; S = ROOT / "site"; bad = []
 P = {f: f.read_text() for f in S.rglob("*.html")}
-members = json.loads((S / "data/members.json").read_text())
-if not 530 <= len(members) <= 590: bad.append(f"member count {len(members)}")
+members = json.loads((S / "data/members.json").read_text()); now = sum("(former)" not in m[2] for m in members)
+if not 520 <= now <= 541 or len({m[1] for m in members}) != len(members): bad.append(f"member count {now} serving, {len(members)} in all")
 def ok(u):
     u = u.split("#")[0].split("?")[0]
     if not u: return True
@@ -20,6 +20,7 @@ for f, t in P.items():
     t = re.sub(r'<a href="/votes/.*?</a>|<h1 class="vt">.*?</h1>|<title>.*?</title>|<a href="https://www.congress.gov.*?</a>', " ", t, flags=re.S)   # official bill titles are quoted as is
     txt = html.unescape(re.sub(r"<[^>]+>", "\n", t)); n = f.relative_to(S)
     if "Not affiliated with the U.S. House" not in txt: bad.append(f"{n}: no notice")
+    if m := re.search(r"\{(?:G\.|N\b|THIS|SINCE|nth)", t): bad.append(f"{n}: unfilled text {t[m.start():m.start()+30]}")
     if w := WORD.search(txt): bad.append(f"{n}: word '{w.group()}'")
     if re.search(r"\b(nan|None|undefined)\b(?! *$)", txt.replace("None\n", "")): bad.append(f"{n}: empty value")
     for line in txt.split("\n"):

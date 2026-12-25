@@ -7,7 +7,8 @@ from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal as D
 ROOT = pathlib.Path(__import__("os").environ.get("AUDIT_ROOT") or pathlib.Path(__file__).resolve().parent.parent); RAW, BLD, SITE = ROOT / "data/raw", ROOT / "data/build", ROOT / "site"
 J = lambda p: json.loads(p.read_text())
-MU = J(SITE / "data/matchups.json")
+CG = int(re.search(r"(\d+)\w\w Congress</p>", (SITE / "votes/index.html").read_text())[1]); YRS = (1787 + 2 * CG, 1788 + 2 * CG)   # the Congress the vote pages say they show
+MU = J(SITE / "data/matchups.json"); RAISED = next(a[0] for a in MU["H"]["l"] if isinstance(a, list) and a[0].startswith("Raised, ")); CY = RAISED[-2:]
 def rows(k):
     """matchup numbers as {bioguide: {label: value}}, plus page address"""
     L = [a[0] for a in MU[k]["l"] if isinstance(a, list)]; idx = {u: b for b, u in PAGE.items()}
@@ -16,7 +17,9 @@ def page_ids():
     """Which member is on which page, read from the portrait or, without one, the name."""
     out = {}; P = {m["id"]["bioguide"]: m for n in ("current", "historical") for m in J(RAW / f"legislators-{n}.json") if m["terms"][-1]["end"] >= "2025-01-04"}
     for f in list(SITE.glob("member/*/index.html")) + list(SITE.glob("senator/*/index.html")):
-        t = f.read_text(); u = "/" + str(f.parent.relative_to(SITE)) + "/"; m = re.search(r'<div class="who"><img src="/photos/m/(\w+)\.webp', t) or re.search(r'src="/photos/m/(\w+)\.webp" alt="Official portrait', t)
+        t = f.read_text(); u = "/" + str(f.parent.relative_to(SITE)) + "/"
+        if 'http-equiv="refresh"' in t: continue   # an old address that forwards to the new one
+        m = re.search(r'<div class="who"><img src="/photos/m/(\w+)\.webp', t) or re.search(r'src="/photos/m/(\w+)\.webp" alt="Official portrait', t)
         if m: out[m[1]] = u; continue
         h = html.unescape(re.search(r"<h1[^>]*>(.*?)</h1>", t)[1]); typ = "rep" if u.startswith("/member") else "sen"
         c = [b for b, p in P.items() if p["name"]["last"] in h and p["terms"][-1]["type"] == typ and (p["name"]["first"] in h or p["name"].get("nickname", "~") in h or p["name"].get("official_full") == h)]
@@ -115,8 +118,9 @@ def votes():
     for f in sorted((RAW / "votes").glob("*/*.xml")):
         t = f.read_text(encoding="utf8"); n += 1; y = f.parent.name; nums[y].add(int(re.search(r"<rollcall-num>(\d+)<", t)[1]))
         V = re.findall(r'name-id="(\w+)".*?<vote>([^<]+)</vote>', t, re.S); c = Counter({"Aye": "Yea", "No": "Nay"}.get(v, v) for _, v in V)
-        for b, v in V: held[b] += 1; miss[b] += v == "Not Voting"
-        rolls.append([(b, p, {"Yea": 1, "Aye": 1, "Nay": -1, "No": -1}.get(v, 0)) for b, p, v in re.findall(r'name-id="(\w+)"[^>]*? party="(\w)".*?<vote>([^<]+)</vote>', t, re.S)])
+        if int(y) in YRS:
+          for b, v in V: held[b] += 1; miss[b] += v == "Not Voting"
+        if int(y) in YRS: rolls.append([(b, p, {"Yea": 1, "Aye": 1, "Nay": -1, "No": -1}.get(v, 0)) for b, p, v in re.findall(r'name-id="(\w+)"[^>]*? party="(\w)".*?<vote>([^<]+)</vote>', t, re.S)])
         z = t[t.find("<totals-by-vote>"):]; tot = {k: int(m[1]) for k, tag in (("Yea", "yea"), ("Nay", "nay"), ("Present", "present"), ("Not Voting", "not-voting")) if (m := re.search(rf"<{tag}-total>(\d+)<", z))}
         if "<totals-by-vote>" in t and any(c[k] != a for k, a in tot.items()): bad.append((y, f.stem, dict(c), tot))
         p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (SITE / f"votes/{y}-{int(f.stem)}/index.html").read_text()))
@@ -129,46 +133,46 @@ def votes():
     say("House votes: missed share recounted from the files", sum(v["Votes missed"] is not None for v in H.values()), bad)
 
 def senate_votes():
-    who = {r["icpsr"]: r["bioguide_id"] for r in csv.DictReader(open(RAW / "senate/S119_members.csv", encoding="utf8")) if r["chamber"] == "Senate"}
+    who = {r["icpsr"]: r["bioguide_id"] for r in csv.DictReader(open(RAW / f"senate/S{CG}_members.csv", encoding="utf8")) if r["chamber"] == "Senate"}
     held, miss, C, Y = Counter(), Counter(), defaultdict(Counter), defaultdict(list)
-    for r in csv.DictReader(open(RAW / "senate/S119_votes.csv", encoding="utf8")):
+    for r in csv.DictReader(open(RAW / f"senate/S{CG}_votes.csv", encoding="utf8")):
         k = int(r["cast_code"])
         if r["chamber"] != "Senate" or not k or r["icpsr"] not in who: continue   # the file also lists the President's stated position
         b = who.get(r["icpsr"]); held[b] += 1; miss[b] += k == 9; Y[r["rollnumber"]].append((b, 1 if k < 4 else -1 if k < 7 else 0)); C[r["rollnumber"]]["y" if k in (1, 2, 3) else "n" if k in (4, 5, 6) else "x"] += 1
-    L = [r for r in csv.DictReader(open(RAW / "senate/S119_rollcalls.csv", encoding="utf8")) if r["chamber"] == "Senate"]
+    L = [r for r in csv.DictReader(open(RAW / f"senate/S{CG}_rollcalls.csv", encoding="utf8")) if r["chamber"] == "Senate"]
     say("Senate votes: names counted = Voteview's printed totals", len(L), [(r["rollnumber"], dict(C[r["rollnumber"]]), r["yea_count"], r["nay_count"]) for r in L if (C[r["rollnumber"]]["y"], C[r["rollnumber"]]["n"]) != (int(r["yea_count"]), int(r["nay_count"]))])
     bad = []
     for r in L:
-        y = 2024 + int(r["session"]); p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (SITE / f"votes/senate-{y}-{int(r['clerk_rollnumber'])}/index.html").read_text()))
+        y = YRS[0] - 1 + int(r["session"]); p = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (SITE / f"votes/senate-{y}-{int(r['clerk_rollnumber'])}/index.html").read_text()))
         bad += [(r["rollnumber"], k, c) for k, c in (("Yea", r["yea_count"]), ("Nay", r["nay_count"])) if int(c) and f"{k} ({c})" not in p]
     say("Senate votes: counts on each vote page = Voteview's printed totals", len(L), bad)
-    pt = {r["bioguide_id"]: {"100": "D", "200": "R"}.get(r["party_code"]) for r in csv.DictReader(open(RAW / "senate/S119_members.csv", encoding="utf8"))}
+    pt = {r["bioguide_id"]: {"100": "D", "200": "R"}.get(r["party_code"]) for r in csv.DictReader(open(RAW / f"senate/S{CG}_members.csv", encoding="utf8"))}
     party("Senate votes: votes with own party recounted", [[(b, pt[b], v) for b, v in x] for x in Y.values()], rows("S"))
     S = rows("S"); say("Senate votes: missed share recounted from the files", len(S), [(b, v["Votes missed"], miss[b], held[b]) for b, v in S.items() if v["Votes missed"] is not None and abs(D(str(v["Votes missed"])) - D(100 * miss[b]) / held[b]) > D(".0501")])
 
 def bills():
     sp, law, n, dup = Counter(), Counter(), 0, []; seen = set()
     for t in ("hr", "hjres", "s", "sjres"):
-        z = zipfile.ZipFile(RAW / f"bills/{t}.zip")
+        z = zipfile.ZipFile(RAW / f"bills/{CG}/{t}.zip")
         for f in z.namelist():
             x = z.read(f).decode("utf8"); n += 1
             if f in seen: dup.append(f)
             seen.add(f); i = x.find("<sponsors>"); L = re.findall(r"<bioguideId>(\w+)<", x[i:x.find("</sponsors>", i)]) if i > 0 else []; k = bool(re.search(r"<laws>\s*<item>", x))
             for b in L: sp[b] += 1; law[b] += k
     say("Bills: files read, no duplicates", n, dup); A = {**rows("H"), **rows("S")}
-    say("Bills: sponsored and became-law counts recounted from the files", 2 * len(A), [(b, v["Bills sponsored"], sp[b], v["Sponsored bills now law"], law[b]) for b, v in A.items() if (v["Bills sponsored"], v["Sponsored bills now law"]) != (sp[b], law[b])])
+    say("Bills: sponsored and became-law counts recounted from the files", 2 * len(A), [(b, v["Bills sponsored"], sp[b], v["Sponsored bills now law"], law[b]) for b, v in A.items() if v["Bills sponsored"] is not None and (v["Bills sponsored"], v["Sponsored bills now law"]) != (sp[b], law[b])])
 
 def fec():
-    z = zipfile.ZipFile(RAW / "fec/weball26.zip"); W = {}; dup = []
+    z = zipfile.ZipFile(RAW / f"fec/weball{CY}.zip"); W = {}; dup = []
     for l in io.TextIOWrapper(z.open(z.namelist()[0]), "latin1"):
         r = l.rstrip("\n").split("|"); dup += [r[0]] if r[0] in W else []; W[r[0]] = r
     say("Campaign money: one line per candidate in the FEC file", len(W), dup); F = J(BLD / "fec.json"); P = {m["id"]["bioguide"]: m for k in ("current", "historical") for m in J(RAW / f"legislators-{k}.json")}; A = {**rows("H"), **rows("S")}; bad = []; name = []; n = 0
     big = lambda x: f"${x/1000000:.1f} million" if x >= 1000000 else usd(x)
     for b, v in A.items():
-        if v["Raised, 2025–2026"] is None: continue
+        if v[RAISED] is None: continue
         r = W[F[b]["id"]]; n += 1; t = text(b)
         if F[b]["id"] not in P[b]["id"].get("fec", []) : name.append((b, r[1]))
-        if abs(D(r[5]) - v["Raised, 2025–2026"]) > D(".5") or any(big(D(r[i] or 0)) not in t for i in (5, 7, 10)): bad.append((b, r[1], r[5], v["Raised, 2025–2026"]))
+        if abs(D(r[5]) - v[RAISED]) > D(".5") or any(big(D(r[i] or 0)) not in t for i in (5, 7, 10)): bad.append((b, r[1], r[5], v[RAISED]))
     say("Campaign money: raised, spent and cash on each page = the FEC file", n, bad); say("Campaign money: the candidate ID belongs to that member", n, name)
 
 def senate_money():
@@ -202,7 +206,7 @@ def people():
     """Age, years served, staff count and chief of staff pay, on matchups and member pages."""
     import datetime as dt
     P = {m["id"]["bioguide"]: m for m in J(RAW / "legislators-current.json")}; d = dt.date.fromisoformat; A = {**rows("H"), **rows("S")}; bad = []; yb = []
-    built = dt.date.fromtimestamp((SITE / "data/matchups.json").stat().st_mtime)
+    env = __import__("os").environ.get("MS_TODAY"); built = d(env) if env else dt.date.fromtimestamp((SITE / "data/matchups.json").stat().st_mtime)   # MS_TODAY is only for rehearsals
     for b, v in A.items():
         n = d(P[b]["bio"]["birthday"]); age = built.year - n.year - ((built.month, built.day) < (n.month, n.day))
         if v["Age"] != age or f"Age {age} ·" not in text(b): bad.append((b, v["Age"], age))

@@ -1,0 +1,24 @@
+#!/bin/bash
+# Once a day on the owner's Mac: get new data, rebuild, check, and publish only if something changed.
+# Any refusal (403), failed download or failed check stops it, and the site that is online stays as it is.
+set -euo pipefail
+export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+cd "$(dirname "$0")/.."; LOG=~/Library/Logs/memberspending.log; exec >> "$LOG" 2>&1
+STEP=start; say(){ osascript -e "display notification \"$1\" with title \"MemberSpending\"" || true; }
+LOCK=/tmp/memberspending.daily.lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+  if kill -0 "$(cat "$LOCK/pid" 2>/dev/null || echo 0)" 2>/dev/null; then echo "$(date '+%F %T') already running"; exit 0; fi
+fi
+echo $$ > "$LOCK/pid"
+trap 'c=$?; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true; if [ $c -ne 0 ]; then echo "$(date "+%F %T") STOPPED at: $STEP"; say "Update stopped at: $STEP. The live site was not changed."; fi' EXIT
+caffeinate -i -w $$ &   # keep the Mac awake until this run ends
+echo; echo "$(date '+%F %T') daily update"" ${1:-}"
+STEP="downloading votes, bills and members"; python3 scripts/fetch_other.py members; python3 scripts/congress.py   # the member list decides which Congress the site is on, so it comes first
+python3 scripts/fetch_other.py photos senate_photos former_photos votes senate_votes bills senate_bills
+D=$(date +%u); M=$(date +%m-%d); FULL=no
+if [ "$D" = 1 ] || [ "${1:-}" = full ]; then FULL=yes; STEP="downloading campaign money and awards"; python3 scripts/fetch_other.py fec awards agencies wikidata; fi
+case "$M" in 02-01|02-15|05-01|05-15|08-01|08-15|11-01|11-15) STEP="downloading House spending"; python3 scripts/fetch_sod.py 8;; esac
+STEP="reading the data"; python3 scripts/parse_sod.py; python3 scripts/parse_other.py
+NEW=$(python3 scripts/last_checked.py); echo "$NEW"
+if [ "$NEW" = "new data: True" ] || [ $FULL = yes ] || [ "${1:-}" = test ]; then STEP="checking and publishing"; ./scripts/publish.sh; else echo "nothing new, site left as it is"; fi
+echo "$(date '+%F %T') done"
