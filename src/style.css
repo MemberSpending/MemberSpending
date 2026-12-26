@@ -400,7 +400,7 @@ html:not([data-theme]) .allx{--tile:#1a2444}.lgs .tl a i{justify-self:end}.lgs .
 @media(min-width:701px) and (max-width:760px){.allx .strip.strip{padding-inline:12px;gap:10px}.allx .strip.strip h2{font-size:18px}.allx .stools{gap:6px}.allx .stools input{width:170px}.allx .stools button{padding:0 11px}}
 @media(min-width:701px) and (max-width:860px){[data-theme=map] .allx .strip.strip{flex-wrap:wrap}}
 /* contact and credit */
-footer nav .mailus{padding:0;border:0;background:none;color:inherit;font:800 14px/1.5 inherit;font-family:inherit;font-weight:800;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}footer .by{grid-column:1/-1;margin:4px 0 0;opacity:.85}
+footer nav .mailus{font-weight:800;text-decoration:underline;text-underline-offset:3px}footer .by{grid-column:1/-1;margin:4px 0 0;opacity:.85}
 @media(max-width:700px){footer nav a,footer nav .mailus{padding-block:6px}}
 /* version watermark across the whole footer */
 footer{position:relative;overflow:hidden;isolation:isolate}footer .ver{position:absolute;z-index:-1;inset:0;display:grid;place-items:center;font-size:min(calc(168vw/var(--n)),340px);font-weight:900;letter-spacing:-.05em;line-height:.8;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink);opacity:.1;pointer-events:none;user-select:none}

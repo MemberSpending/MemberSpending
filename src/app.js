@@ -413,13 +413,11 @@
     if (!/^\d{4}$/.test(by.value) || y < 1900 || y > new Date().getFullYear()) { o.textContent = ''; return; }
     o.textContent = y > s ? 'This member first took office before you were born.' : y === s ? 'This member first took office the year you were born.' : 'This member first took office the year you turned ' + (s - y) + '.';
   });
-  // Contact: the address is never written in the page, only put together when someone presses the button
-  all('.mailus').forEach(function (b) {
-    b.hidden = false; var was = b.textContent;
-    b.addEventListener('click', function () {
-      var to = [116,122,109,55,116,112,108,119,112,72,105,108,118,120,107,112,129,115,125,122,104].reverse().map(function (n, i) { return String.fromCharCode(n - 7 - i % 5); }).join('');
-      location.href = 'mai' + 'lto:' + to + '?subject=' + encodeURIComponent('MemberSpending: ' + document.title.split(' | ')[0]) + '&body=' + encodeURIComponent('\n\nPage: ' + location.origin + location.pathname);
-      b.textContent = 'Opening your email app'; setTimeout(function () { b.textContent = was; }, 4000);
+  // Contact: plain mailto links to hello@memberspending.com (they work without JS); here the message also names the page
+  all('a.mailus').forEach(function (b) {
+    b.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      location.href = 'mailto:hello@memberspending.com?subject=' + encodeURIComponent('MemberSpending: ' + document.title.split(' | ')[0]) + '&body=' + encodeURIComponent('\n\nPage: ' + location.origin + location.pathname);
     });
   });
   // Every other tab, sort, filter, list and picker in the page. The comparison and the seat picker keep their own; the birth year is never kept.

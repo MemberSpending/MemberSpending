@@ -27,8 +27,11 @@ for f, t in P.items():
     for line in txt.split("\n"):
         k = " ".join(line.upper().split())
         if k in staff: bad.append(f"{n}: staff name shown: {k}")
-MAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # our address must never be readable in any file
+MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
+OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}
 for f in S.rglob("*"):
-    if f.suffix in (".html", ".js", ".css", ".json", ".xml", ".txt", ".svg") and (m := MAIL.search(f.read_text(errors="ignore"))): bad.append(f"{f.relative_to(S)}: email address shown: {m.group()}")
+    if f.suffix in (".html", ".js", ".css", ".json", ".xml", ".txt", ".svg"):
+        for m in MAIL.finditer(f.read_text(errors="ignore")):
+            if m.group().lower() not in OURS: bad.append(f"{f.relative_to(S)}: email address shown: {m.group()}"); break
 print(len(P), "pages,", len(links), "internal links,", len(staff), "staff names tested,", len(bad), "problems"); print("\n".join(bad[:25]))
 sys.exit(bool(bad))
