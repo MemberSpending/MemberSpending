@@ -462,7 +462,7 @@
       var now = Date.now(), fast = false;
       cds.forEach(function (c) {
         var d = c.dataset, at = Date.parse(d.at), t, n = '';
-        if (d.k === 'daily') { while (at <= now) at += DAY; t = d.lead; n = left(at - now); }
+        if (d.k === 'daily') { while (at <= now) at += DAY * (+d.step || 1); t = d.lead; n = left(at - now); }
         else if (d.news && now < Date.parse(d.news)) t = d.nt;
         else if (now >= at) t = d.k === 'window' ? (now <= Date.parse(d.end) ? d.open : d.late) : d.after || d.lead;
         else { t = d.lead; n = left(at - now); }

@@ -17,6 +17,7 @@ STEP="downloading votes, bills and members"; python3 scripts/fetch_other.py memb
 python3 scripts/fetch_other.py photos senate_photos former_photos votes senate_votes bills senate_bills
 D=$(date +%u); M=$(date +%m-%d); FULL=no
 if [ "$D" = 1 ] || [ "${1:-}" = full ]; then FULL=yes; STEP="downloading campaign money and awards"; python3 scripts/fetch_other.py fec awards agencies wikidata; fi
+if [ $FULL = yes ]; then STEP="downloading privately paid trips"; python3 scripts/trips.py fetch; fi   # the Clerk's yearly Gift Travel files, every Monday
 if [ $FULL = no ] && python3 scripts/schedule.py fec-due; then STEP="downloading campaign money"; python3 scripts/fetch_other.py fec; fi   # every day for 5 days after an FEC filing deadline
 SOD=no; case "$M" in 02-01|02-15|05-01|05-15|08-01|08-15|11-01|11-15) SOD=yes;; esac
 if [ $SOD = yes ] || python3 scripts/schedule.py sod-due; then STEP="downloading House spending"; python3 scripts/fetch_sod.py 8; fi   # also every day while a report is due or late
@@ -24,7 +25,7 @@ if python3 scripts/schedule.py wh-due; then   # from July 1: look for the new Wh
   if WH=$(python3 scripts/fetch_other.py whitehouse_new 2>&1); then echo "$WH"; case "$WH" in *"NEW WHITE HOUSE REPORT"*) say "The new White House salary report is downloaded. It needs a review before it goes on the site.";; esac
   else echo "$WH"; say "The White House report check did not work today. Nothing else was affected."; fi
 fi
-STEP="reading the data"; python3 scripts/parse_sod.py; python3 scripts/parse_other.py
+STEP="reading the data"; python3 scripts/parse_sod.py; python3 scripts/parse_other.py; if [ -d data/raw/trips ]; then python3 scripts/trips.py; fi
 NEW=$(python3 scripts/last_checked.py); echo "$NEW"
 if [ "$NEW" = "new data: True" ] || [ $FULL = yes ] || [ "${1:-}" = test ]; then STEP="checking and publishing"; ./scripts/publish.sh; else echo "nothing new, site left as it is"; fi
 echo "$(date '+%F %T') done"

@@ -105,6 +105,15 @@ def build(today=None, now=None):
                    after=f"First spending report for new members expected {o2:%B %Y}", note="Each new Congress begins at noon on January 3 of odd-numbered years (20th Amendment).")
     out.append(new)
 
+    # Privately paid trips: scripts/daily.sh downloads the Clerk's yearly Gift Travel files every Monday
+    if (BLD / "trips.json").exists():
+        tj = json.loads((BLD / "trips.json").read_text()); mon = n0.date() + dt.timedelta((7 - n0.weekday()) % 7)
+        trun = dt.datetime.combine(mon, dt.time(*RUN_AT), tzinfo=mz) + dt.timedelta(minutes=PUBLISH_MIN)
+        if trun <= n0: trun += dt.timedelta(7)
+        out.append(dict(id="trips", label="Privately paid trips (House)", last_updated=tj["updated"], next_expected=iso(trun), is_fixed=False, kind="daily", step=7,
+                        window_text=f"Privately paid trips update every Monday. Next check {trun.astimezone(ET):%b} {trun.astimezone(ET).day}.", lead="Privately paid trips update every Monday. Next check",
+                        covers=f"filings in the Clerk's files through {long(dt.date.fromisoformat(tj['updated']))}", note="The Clerk of the House adds Gift Travel Filings as they arrive. We download the Clerk's yearly files every Monday. Source: disclosures-clerk.house.gov, Gift Travel Filings."))
+
     for s in out:   # an expected window that has opened, or passed with nothing new, says so instead of counting
         if s["kind"] == "window":
             o, c = dt.date.fromisoformat(s["next_expected"]), dt.date.fromisoformat(s["window_end"])

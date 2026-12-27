@@ -435,6 +435,72 @@ def white_house():
         mo = datetime.date(yy, mm, 1).strftime("%B %Y")
         say("White House page: House staff count recounted from the newest House file", 1, [] if (m[1], m[2]) == (f"{len(people):,}", mo) else [(m[1], m[2], f"{len(people):,}", mo)])
 
+def trips():
+    """Privately paid trips: count the Clerk's yearly files again, a different way, and compare with the trips pages and every House member's trips section."""
+    import xml.etree.ElementTree as ET, datetime as dt, unicodedata
+    zs = sorted((RAW / "trips").glob("*Travel.zip")); hub = SITE / "trips/index.html"
+    if not zs or not hub.exists(): say("Trips: no Clerk files or no trips pages", 0, []); return
+    docs = {}
+    for f in zs:
+        for el in ET.fromstring(zipfile.ZipFile(f).read(f.stem + ".xml")):
+            r = {c.tag: " ".join((c.text or "").split()) for c in el}; docs.setdefault(r["DocID"], r)
+    az = lambda t: re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower())
+    def day(t):
+        try: m, d, y = t.split("/"); return dt.date(int(y), int(m), int(d))
+        except ValueError: return None
+    T = []; open_ = defaultdict(list)   # trips; and for each traveler, office and start day, the trips already seen
+    for i in sorted(docs, key=int):
+        r = docs[i]; fl = r["FilerName"].replace(",", " ").split(); ml = az(r["MemberName"].split(",")[0])
+        k = ("member " + ml if fl and ml and any(az(w) in [az(v) for v in fl] for w in r["MemberName"].split(",")[0].replace("-", " ").split()) and az(fl[0])[:1] in [az(w)[:1] for w in r["MemberName"].split(",", 1)[-1].split()] else az(r["FilerName"]), az(r["MemberName"]) + r["State"], r["DepartureDate"])   # a member is one traveler however the name was typed
+        same = open_[k] if day(r["DepartureDate"]) else []
+        hit = (same[-1:] if r["FilingType"] == "Amendment" else [t for t in same if t["ret"] == r["ReturnDate"]][:1])
+        if hit: hit[0]["docs"].append(i); hit[0]["now"] = r
+        else: t = dict(ret=r["ReturnDate"], docs=[i], now=r); T.append(t); open_[k].append(t)
+    c0, c1 = dt.date(YRS[0], 1, 3), dt.date(YRS[0] + 2, 1, 3); inc = lambda t: (d := day(t["now"]["DepartureDate"])) is not None and c0 <= d < c1
+    h = html.unescape(re.sub(r"<[^>]+>", " ", hub.read_text())); num = lambda pat, x=None: int(re.search(pat, x or h)[1].replace(",", ""))
+    say("Trips: filings in the Clerk's yearly files, counted again", len(docs), [] if num(r"([\d,]+) filings were read") == len(docs) else [(num(r"([\d,]+) filings were read"), len(docs))])
+    say("Trips: all trips in the files, amendments and repeats joined again", len(T), [] if num(r"([\d,]+)\s+Trips in the Clerk's files") == len(T) else [(num(r"([\d,]+)\s+Trips in the Clerk's files"), len(T))])
+    nc = sum(map(inc, T)); say("Trips: trips of the Congress shown, counted again", nc, [] if num(r"campaign money\.\s+([\d,]+)\s+Trips ") == nc else [(num(r"campaign money\.\s+([\d,]+)\s+Trips "), nc)])
+    # every House member's page: all trips naming the office (member and staff together), and every linked form
+    P = {m["id"]["bioguide"]: m for n in ("current", "historical") for m in J(RAW / f"legislators-{n}.json")}
+    given = lambda m: {az(w)[:3] for k in ("first", "middle", "nickname", "official_full") for w in str(m["name"].get(k, "")).replace(".", " ").split() if az(w)} | {az(w)[:1] for k in ("first", "middle", "nickname") for w in str(m["name"].get(k, "")).split()}
+    def sits(m, t):
+        d = day(t["now"]["DepartureDate"]) or dt.date(int(t["now"]["Year"]), 7, 1)
+        return any(x["type"] == "rep" and dt.date.fromisoformat(x["start"]) - dt.timedelta(75) <= d <= dt.date.fromisoformat(x["end"]) for x in m["terms"])
+    by = defaultdict(list)
+    for t in T: by[az(t["now"]["MemberName"].split(",")[0])].append(t)
+    for t in T:   # a member who filed under another member with the same last name: the trip belongs to the member who filed
+        r = t["now"]; fl = [az(w) for w in r["FilerName"].replace(".", " ").split() if az(w)]; ln = az(r["MemberName"].split(",")[0]); mf = {az(w)[:3] for w in r["MemberName"].split(",", 1)[-1].split()}
+        if len(fl) >= 2 and fl[-1] == ln and fl[0][:3] not in mf:
+            o = [ob for ob, o_ in P.items() if az(o_["name"]["last"]) == ln and fl[0][:3] in given(o_) and sits(o_, t) and not any(x_["type"] == "rep" and x_["state"] == r["State"] and x_.get("district", 0) == int(r["District"] or 0) for x_ in o_["terms"])]
+            if len(o) == 1: t["to"] = o[0]
+    bad = []; badl = []; n = links = 0
+    for b, u in PAGE.items():
+        if not u.startswith("/member/"): continue
+        pg = (SITE / u.strip("/") / "index.html").read_text()
+        if 'id="trips"' not in pg: bad.append((u, "no trips section")); continue
+        c = pg[pg.index('id="trips"'):]; c = c[:c.index("</section>")]; x = html.unescape(re.sub(r"<[^>]+>", " ", c)); m = P[b]; last = az(m["name"]["last"]); n += 1
+        states = {x_["state"] for x_ in m["terms"] if x_["type"] == "rep"}
+        mine = [t for k, L in by.items() if k == last or (len(k) > 3 and k in [az(w) for w in m["name"]["last"].replace("-", " ").split()]) for t in L
+                if ({"AQ": "AS"}.get(t["now"]["State"], t["now"]["State"]) in states or not t["now"]["State"]) and sits(m, t)]
+        rivals = [o for ob, o in P.items() if ob != b and az(o["name"]["last"]) == last and any(x_["type"] == "rep" and x_["end"] >= "2017-01-03" and x_["state"] in states for x_ in o["terms"])]
+        if rivals or any(not t["now"]["State"] for t in mine):   # two members with one last name: the first name, then the district on that day, decides
+            fn = lambda t: [az(w) for w in t["now"]["MemberName"].split(",", 1)[-1].replace(".", " ").split() if az(w)]
+            dd = lambda mm, t: any(x_["type"] == "rep" and x_["state"] == t["now"]["State"] and str(x_.get("district", 0)) == t["now"]["District"].lstrip("0").zfill(1) and x_["start"] <= (day(t["now"]["DepartureDate"]) or dt.date(int(t["now"]["Year"]), 7, 1)).isoformat() <= x_["end"] for x_ in mm["terms"])
+            fits = lambda mm, t: any(w[:3] in given(mm) or (len(w) == 1 and w in given(mm)) for w in fn(t))
+            mine = [t for t in mine if (dd(m, t) or not any(dd(o, t) for o in rivals)) and (fits(m, t) or not any(fits(o, t) for o in rivals + [o for o in P.values() if o is not m and az(o["name"]["last"]) == last and not t["now"]["State"]]))]
+        mine = [t for t in mine if t.get("to") in (None, b)] + [t for t in T if t.get("to") == b and t not in mine]
+        f = [int(v.replace(",", "")) for v in re.findall(r"([\d,]+)\s+(?:Trips this member took|This member's trips in the Clerk's files|Trips by this office's staff|Staff trips in the Clerk's files)", x)]
+        if len(f) != 4: bad.append((u, "numbers not found")); continue
+        if f[1] + f[3] != len(mine) or f[0] + f[2] != sum(map(inc, mine)): bad.append((u, f"page {f[1] + f[3]} and {f[0] + f[2]}", f"files {len(mine)} and {sum(map(inc, mine))}"))
+        ids = re.findall(r'href="https://disclosures-clerk\.house\.gov/gtimages/MT/(\d{4})/(\d+)\.pdf"', c); links += len(ids)
+        if c.count("<tr><td") != f[1]: badl.append((u, "rows listed", c.count("<tr><td"), f[1]))
+        for y, i in ids:
+            r = docs.get(i)
+            if not r or r["Year"] != y or not (set(re.findall(r"[a-z]+", unicodedata.normalize("NFKD", r["FilerName"]).encode("ascii", "ignore").decode().lower())) & set(re.findall(r"[a-z]+", unicodedata.normalize("NFKD", m["name"]["last"]).encode("ascii", "ignore").decode().lower()))): badl.append((u, i)); break
+    say("Trips: each House member's office, member and staff trips together, all years and this Congress", n, bad)
+    say("Trips: every official form linked on a member page is that member's own filing in the Clerk's file", links, badl)
+
 def files():
     """Fingerprints. Published House quarters and past reports must never change once saved."""
     M = ROOT / "data/source_fingerprints.json"; old = J(M) if M.exists() else {}
@@ -444,7 +510,7 @@ def files():
 
 def run(n): globals()[n](); return R[:]
 if __name__ == "__main__":
-    P = ["house", "votes", "senate_votes", "bills", "fec", "senate_money", "people", "cards", "looks", "white_house", "files"]
+    P = ["house", "votes", "senate_votes", "bills", "fec", "senate_money", "people", "cards", "looks", "white_house", "trips", "files"]
     with ProcessPoolExecutor(4) as X: out = [r for L in X.map(run, P) for r in L]
     seen = set(); fail = 0
     for w, n, bad in out:
