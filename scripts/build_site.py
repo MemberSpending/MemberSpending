@@ -425,9 +425,22 @@ def share_card(x, f, ytd):
     if x["code"] in CARDS and CARDS[x["code"]] is not x: raise SystemExit(f"two members share the card code {x['code']}")
     CARDS[x["code"]] = x
 CARDS, DEFS = {}, {}
+TRAY = {}
+def tray_entry(x, tot_, pay, v, f, cc):
+    """What the card drawer (src/drawer.js) may put on a card for this member: the hero's own numbers, as shown
+    there, each with its period. Name, page, party letter, Senate or not, seat, photo id, initials, numbers."""
+    per = hn(H) if x["sen"] else qn(Q); n = {}
+    if tot_ is not None: n["office"] = [usd(tot_), per]; n["staff"] = [usd(pay), per]
+    if v and v["held"]: n["missed"] = [pc(100*v["missed"]/v["held"]), f"{nth(cc)} Congress"]
+    if v and v["pl"]: n["party"] = [pc(100*v["pl_with"]/v["pl"]), f"{nth(cc)} Congress"]
+    if f and f["raised"] > 0: n["raised"] = [cash(f["raised"]), f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"]
+    n["salary"] = [cash(x["life"]), f"since {x['first'].year}"]
+    c = DEFS[x["code"]]
+    return [x["name"], x["url"], c["p"], int(x["sen"]), c["seat"], x["b"] if x["photo"] else "", c["ini"], n]
 def proof_pages():
     """/c/CODE/: the short proof link printed on each card. Carries the card as its link preview and sends
     people on to the member page."""
+    (OUT / "data/drawer.json").write_text(json.dumps(TRAY, ensure_ascii=False, separators=(",", ":")))   # loaded by src/drawer.js only when the drawer is used
     (BLD / "cards").mkdir(parents=True, exist_ok=True); (BLD / "cards/defs.json").write_text(json.dumps(DEFS, ensure_ascii=False))   # for scripts/cards.py render
     ini = [x for x in CARDS.values() if not x["photo"] and not x["left"]]
     print(f"cards: {len(CARDS)}; initials instead of a photo for {len(ini)} serving members (no official portrait in unitedstates/images yet): " + ", ".join(f"{x['name']} {x['dist']}" for x in ini))
@@ -435,6 +448,16 @@ def proof_pages():
         u = x["url"]; img = f"{URL}/cards/member/{x['slug']}.jpg"; t = e(f"{x['name']} ({x['party'][0]}, {x['dist']}) | MemberSpending.com")
         f = OUT / "c" / code / "index.html"; f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{t}</title><meta name="robots" content="noindex"><link rel="canonical" href="{URL}{u}"><meta property="og:title" content="{t}"><meta property="og:type" content="website"><meta property="og:url" content="{URL}/c/{code}/"><meta property="og:image" content="{img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{img}"><meta http-equiv="refresh" content="0;url={u}"></head><body><p><a href="{u}">{e(x["name"])} on MemberSpending.com</a></p><p>Not affiliated with the U.S. House, the U.S. Senate, the FEC or USAspending.gov.</p></body></html>')
+def example_card():
+    """Home page: one member's share card, picked by the date (the same for everyone that day, a different
+    member each day, never by rank), a button that opens the card drawer with it loaded, and three steps."""
+    pool = sorted(c for c, x in CARDS.items() if not x["left"] and len(DEFS[c]["nums"]) >= 2 and c in TRAY)
+    c = pool[TODAY.toordinal() % len(pool)]; x = CARDS[c]; u = f"/c/{c}/"
+    ic = lambda d: f'<svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg>'
+    steps = [(ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'), "Tap a number"), (ic('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5M11 19c0-3 2.5-5 5-5s5 2 5 5"/>'), "Pick who to compare"), (ic('<path d="M5 12h12M13 6l6 6-6 6"/>'), "Share or save")]   # add "video" back once the video maker exists
+    return (f'<section class="exm" id="example"><div class="strip"><h2>Today\'s example</h2><small>A share card: labels and numbers only. A different member each day.</small></div>'
+            f'<div class="exw"><a class="exc" href="{u}" data-example="{c}" aria-label="Open this card for {e(x["name"])} in the card maker"><img src="/cards/member/{x["slug"]}.jpg" alt="Share card for {e(x["name"])}, {e(DEFS[c]["seat"])}" width="1200" height="630" loading="lazy"></a>'
+            f'<div class="exr"><a class="exb" href="{u}" data-example="{c}">Make your own card</a><ol class="steps">' + "".join(f"<li>{i}<span>{t}</span></li>" for i, t in steps) + "</ol></div></div></section>")
 def member_page(x):
     b, q = x["b"], x["q"]; v = V.get(b); bl = BL[b]; f = FEC.get(b); P = []; nav = []; PX = "senate-" if x["sen"] else ""; SRC = S_SV if x["sen"] else S_VOTE; LAST = SV["last"] if x["sen"] else VOTES["last"]
     CC, WHEN, SB_ = CONGRESS, THIS, S_SB if x["sen"] else S_BILL; v, bl, CC = record(x)
@@ -495,15 +518,17 @@ def member_page(x):
     sec("service", "Time", f'<h2>Time in Congress</h2><div class="facts">{"" if x["left"] else f'<div><div class="mid">{x["ends"].year}</div><div class="k">Current term ends</div></div>' if x["sen"] else ""}<div><div class="big">{x["yrs"]:.1f} years</div><div class="k">Served since {x["first"].year}, {rk(PX + "lifetime-salary", x)}</div></div><div><div class="mid">about {usd(round(x["life"], -3))}</div><div class="k">Estimated total salary from Congress</div></div><div><div class="mid">{x["age"]}</div><div class="k">Age, {rk("senate-age" if x["sen"] else "house-age", x)}, oldest first</div></div></div><div class="byear"><label for="byear">Your birth year</label><input id="byear" inputmode="numeric" maxlength="4" autocomplete="off" data-since="{x["first"].year}"><span id="byout" role="status"></span></div><p class="src">Estimate, salary only: benefits, pensions and outside income are not included. Your birth year stays in your browser. {S_LEG} Pay rates: Congressional Research Service report 97-1011.{" Jobs and education: Wikidata, which can be wrong or incomplete." if x["jobs"] or edu else ""}</p>')
     if x["left"]: bio = f'Left office {day(x["left"])} · ' + bio
     chips_ = "".join(f'<a href="{rurl(k)}">{ordn(t[0]) if k.endswith("salary") else "#" + str(t[0])} of {t[1]} {w}</a>' for k, w in ((PX + "total-spending", "spending"), (PX + "missed-votes", "votes missed"), (PX + "lifetime-salary", "seniority")) if (t := RANK[k].get(b)))
-    box = lambda k, a, sub, c="": f'<div{f" class={c}" if c else ""}><span>{k}</span><b>{a}</b><small>{sub}</small></div>'
+    addb = lambda k: f'<button type="button" class="add" data-add="{k}" data-code="{x["code"]}" hidden>+</button>' if k else ""   # "add to card", shown by src/drawer.js
+    box = lambda k, a, sub, c="", add="": f'<div{f" class={c}" if c else ""}><span>{k}</span><b>{a}</b><small>{sub}</small>{addb(add)}</div>'
     if x["sen"]: h = x["sh"]; tot_, pay, per, ch = (h["total"], h["cats"].get("Staff pay", 0), "6 months", None) if h else (None, None, "", None); po = x["ss"].get("half", {}).get(HP, {}).get("total") if h else None; ch = (0, 100 * (tot_ - po) / po) if po and x["start"] <= hstart(HP) + dt.timedelta(5) else None
     else: tot_, pay, per, ch = (q["total"], q["cats"].get("Staff pay", 0), f"Q{Q[5]}", chg_of(x)) if q else (None, None, "", None)
-    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "")) if tot_ is not None else box("Office", "n/a", "no report yet", "navy")
-    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}') + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}') if v["pl"] else "")
-    if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $")
-    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
+    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff")) if tot_ is not None else box("Office", "n/a", "no report yet", "navy")
+    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}', "", "party") if v["pl"] else "")
+    if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $", "", "raised")
+    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale", "salary")
     head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
     share_card(x, f, ytd if not x["sen"] and q else None)
+    TRAY[x["code"]] = tray_entry(x, tot_, pay, v, f, CC)
     page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.jpg", tint=tc(x))
 
 KIND = {"H R": "house-bill", "S": "senate-bill", "H RES": "house-resolution", "H J RES": "house-joint-resolution", "S J RES": "senate-joint-resolution", "H CON RES": "house-concurrent-resolution", "S CON RES": "senate-concurrent-resolution", "HR": "house-bill", "HRES": "house-resolution", "HJRES": "house-joint-resolution", "SJRES": "senate-joint-resolution", "HCONRES": "house-concurrent-resolution", "SCONRES": "senate-concurrent-resolution", "SRES": "senate-resolution", "S RES": "senate-resolution"}
@@ -713,7 +738,7 @@ def trust_pages():
 def main():
     if OUT.exists(): shutil.rmtree(OUT)
     (OUT / "data/zip").mkdir(parents=True); (OUT / "photos").mkdir()
-    for f in ("style.css", "app.js"): shutil.copy(ROOT / "src" / f, OUT / f)
+    for f in ("style.css", "app.js", "drawer.js"): shutil.copy(ROOT / "src" / f, OUT / f)
     shutil.copytree(ROOT / "src/fonts", OUT / "fonts"); shutil.copy(ROOT / "src/looks.css", OUT / "looks.css"); (OUT / "art/state").mkdir(parents=True)
     (OUT / "art/jobs.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg">' + "".join(f'<symbol id="{k}" viewBox="0 0 24 24"><path d="{d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>' for k, d in JOB.items()) + "</svg>")
     for s_ in STATES:
@@ -1008,6 +1033,7 @@ def main():
     mapt = "".join(f'<a href="/state/{s.lower()}/" class="{held(s)}" style="--r:{int(pos[s][0])+1};--c:{int(pos[s][1])+1}" title="{STATES[s]}: {split(s)}" aria-label="{STATES[s]}: {split(s)}">{s}</a>' for s in byn)
     page("/", "MemberSpending: what your member of Congress spends", "Look up any member of Congress by name or ZIP. See how they vote, office spending, staff pay, bills and campaign money.", f'''<h1 class="vh">What Congress spends, and how it votes</h1><div class="home0"></div>{power}
 {deck}
+{example_card()}
 {pick}
 {strip(f"House spending, {qn(Q)}", f"All offices together. Change is from {qn(PQ)}.", '<a href="/category/">All categories →</a>')}<nav class="idx" aria-label="House spending, {qn(Q)}">{idx}</nav>
 {strip("Top of every list", f"{len(shown)} lists", arrows("Lists"), "lists")}<nav class="chips tabs" aria-label="Groups of lists">{gnav}</nav>{groups(None)}<p class="ways">More ways to compare: <a href="/rankings/state-and-party/">by state and party</a> <a href="/before-congress/">jobs before Congress</a> <a href="/former/">former members</a></p>

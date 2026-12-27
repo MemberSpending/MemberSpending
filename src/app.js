@@ -1,5 +1,6 @@
 // Search, sortable tables, list filter, birth-year line. Every page also works without this file.
 (function () {
+  var VS = (document.currentScript && document.currentScript.src.split('?')[1]) || '';
   var $ = function (s, r) { return (r || document).querySelector(s); }, all = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var plain = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
   var cache = {}, load = function (u) { return cache[u] || (cache[u] = fetch(u).then(function (r) { if (!r.ok) throw 0; return r.json(); }).catch(function (e) { delete cache[u]; throw e; })); };
@@ -443,4 +444,7 @@
     main.addEventListener('toggle', function (e) { set(e.target, function (n) { M.open[where(n)] = n.open; note(mem, M); }); }, true);
     main.addEventListener('scroll', function (e) { var n = e.target; if (n === document || !n.closest) return; set(n, function () { clearTimeout(n._r); n._r = setTimeout(function () { if (!main.contains(n)) return; M.roll[where(n)] = n.scrollLeft; note(mem, M); }, 200); }); }, true);
   }
+  // The card drawer (drawer.js): at once where there are numbers to add or an example card, else when the page is idle. Its data loads only when opened.
+  var dj = function () { var d = document.createElement('script'); d.src = '/drawer.js?' + VS; document.head.append(d); };
+  if ($('[data-add],[data-example]')) dj(); else if (window.requestIdleCallback) requestIdleCallback(dj, { timeout: 3000 }); else setTimeout(dj, 1500);
 })();
