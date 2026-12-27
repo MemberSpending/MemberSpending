@@ -396,10 +396,9 @@ def distinct(vals):
             elif t[i][-1] in unit: lvl[i] = max(lvl[i], min(lv, 1))   # neighbours match only up to two decimals
 YAVG = {}
 def share_card(x, f, ytd):
-    """The member's card (scripts/cards.py): labels and numbers only, each with its period. House offices show
+    """The member's card (drawn by src/card.js through scripts/render_cards.mjs): labels and numbers only, each with its period. House offices show
     the plain House average beside their own number; Senate budgets depend on state size, so a senator's card
     shows that office's own budget instead of an average."""
-    import cards
     nums, src = [], []
     if x["sen"]:
         if x["sh"]:
@@ -410,33 +409,53 @@ def share_card(x, f, ytd):
         y = Q[:4]; per = f"Jan–{MON[Q[5]][-3:]} {y}"
         if y not in YAVG: YAVG[y] = st.mean(v for m in M if m["start"] <= dt.date(int(y), 1, 3) and (v := SOD["ytd"].get(m["b"])))
         nums.append(("office", ytd, per))
-        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", YAVG[y], per))   # right after office: cards.fair() enforces it
+        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", YAVG[y], per))   # right after office: card.js puts it there
         src.append(f"Data: U.S. House Statement of Disbursements, {per}")
     elif x["q"] and x["full"]:
         nums += [("office", x["q"]["total"], qn(Q)), ("avg_house", FMEAN, qn(Q))]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
     cy = f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"
     if f and f["raised"] > 0: nums.append(("raised", f["raised"], cy)); src.append(f"Federal Election Commission, {cy}")
+    raw = {k: v for k, v, _ in nums}   # unrounded, for the pill under office spending (src/card.js pillText)
     nums = [(k, t, a) for (k, _, a), t in zip(nums, distinct([v for _, v, _ in nums]))]
     p = x["party"][0] if x["party"][0] in "DR" else "I"
     c = dict(slug=x["slug"], sen=x["sen"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, code=x["code"],
              seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}', nums=nums, src=src or ["Data: congress-legislators"])
-    cards.make(c, RAW / f"photos/{x['b']}.jpg" if x["photo"] else None, OUT / f"cards/member/{x['slug']}.jpg")
-    DEFS[x["code"]] = dict(c, b=x["b"])
+    DEFS[x["code"]] = dict(c, b=x["b"], raw=raw)
     if x["code"] in CARDS and CARDS[x["code"]] is not x: raise SystemExit(f"two members share the card code {x['code']}")
     CARDS[x["code"]] = x
 CARDS, DEFS = {}, {}
 TRAY = {}
-def tray_entry(x, tot_, pay, v, f, cc):
-    """What the card drawer (src/drawer.js) may put on a card for this member: the hero's own numbers, as shown
-    there, each with its period. Name, page, party letter, Senate or not, seat, photo id, initials, numbers."""
-    per = hn(H) if x["sen"] else qn(Q); n = {}
-    if tot_ is not None: n["office"] = [usd(tot_), per]; n["staff"] = [usd(pay), per]
-    if v and v["held"]: n["missed"] = [pc(100*v["missed"]/v["held"]), f"{nth(cc)} Congress"]
-    if v and v["pl"]: n["party"] = [pc(100*v["pl_with"]/v["pl"]), f"{nth(cc)} Congress"]
-    if f and f["raised"] > 0: n["raised"] = [cash(f["raised"]), f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"]
-    n["salary"] = [cash(x["life"]), f"since {x['first'].year}"]
-    c = DEFS[x["code"]]
-    return [x["name"], x["url"], c["p"], int(x["sen"]), c["seat"], x["b"] if x["photo"] else "", c["ini"], n]
+SAVG = st.mean(x["sh"]["total"] for x in SF) if SF else None
+def tray_entry(x, tot_, pay, v, f, cc, bl):
+    """What the card builder (src/drawer.js, drawn by src/card.js) may put on a card for this member, each number
+    with its period. The same six numbers for both chambers: office spending (then the House average or the
+    senator's own office budget), staff pay, people on staff, missed votes, bills sponsored, campaign money.
+    Office spending, its average or budget and campaign money are the member's own share card numbers, so a card
+    built in the builder matches /cards/member/SLUG.jpg. A number with no report yet is left out (never zero).
+    Name, page, party letter, Senate or not, seat, photo id, initials, numbers, the share card's own numbers."""
+    per = hn(H) if x["sen"] else qn(Q); c = DEFS[x["code"]]; card = {k: [a, p] for k, a, p in c["nums"]}; n = {}
+    yrs = f"{G.y0(cc)}–{str(G.y0(cc) + 1)[2:]}"; hd = x["sh"] if x["sen"] else x["q"]
+    if "office" in card:
+        n["office"] = card["office"] + [c["raw"]["office"]]
+        if "avg_house" in card: n["avg"] = [card["avg_house"][0], card["office"][1], c["raw"]["avg_house"]]
+        if x["sen"] and SAVG: n["savg"] = [usd(SAVG), card["office"][1], SAVG]   # the Senate average for the same six months
+    elif tot_ is not None: n["office"] = [usd(tot_), per]
+    if tot_ is not None: n["staff"] = [usd(pay), per]
+    if hd and hd.get("staff"): n["people"] = [f'{hd["staff"]:,}', per]
+    if v and v["held"]: n["missed"] = [pc(100*v["missed"]/v["held"]), yrs]
+    if bl and bl.get("sponsored") is not None: n["bills"] = [f'{bl["sponsored"]:,}', f"{nth(cc)} Congress"]
+    if "raised" in card: n["raised"] = card["raised"]
+    n["salary"] = [cash(x["life"]), f"since {x['first'].year}"]   # comparison cards only (owner design)
+    return [x["name"], x["url"], c["p"], int(x["sen"]), c["seat"], x["b"] if x["photo"] else "", c["ini"], n, [k for k, _, _ in c["nums"] if k in ("office", "raised")]]
+def render_cards():
+    """Draw the changed /cards/member/SLUG.jpg with src/card.js in headless Chrome (scripts/render_cards.mjs). Never
+    breaks the build: without Node or Chrome the cached images in data/build/cards/img are published as they are."""
+    import subprocess
+    try: subprocess.run(["node", str(ROOT / "scripts/render_cards.mjs"), str(OUT)], check=True, timeout=1200)
+    except Exception as ex:
+        print(f"WARNING cards: renderer did not run ({ex}); publishing the cached card images")
+        (OUT / "cards/member").mkdir(parents=True, exist_ok=True)
+        for f in (BLD / "cards/img").glob("*.jpg"): shutil.copy(f, OUT / "cards/member" / f.name)
 def proof_pages():
     """/c/CODE/: the short proof link printed on each card. Carries the card as its link preview and sends
     people on to the member page."""
@@ -523,12 +542,12 @@ def member_page(x):
     if x["sen"]: h = x["sh"]; tot_, pay, per, ch = (h["total"], h["cats"].get("Staff pay", 0), "6 months", None) if h else (None, None, "", None); po = x["ss"].get("half", {}).get(HP, {}).get("total") if h else None; ch = (0, 100 * (tot_ - po) / po) if po and x["start"] <= hstart(HP) + dt.timedelta(5) else None
     else: tot_, pay, per, ch = (q["total"], q["cats"].get("Staff pay", 0), f"Q{Q[5]}", chg_of(x)) if q else (None, None, "", None)
     boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff")) if tot_ is not None else box("Office", "n/a", "no report yet", "navy")
-    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}', "", "party") if v["pl"] else "")
+    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}') if v["pl"] else "")
     if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $", "", "raised")
-    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale", "salary")
+    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
     head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
     share_card(x, f, ytd if not x["sen"] and q else None)
-    TRAY[x["code"]] = tray_entry(x, tot_, pay, v, f, CC)
+    TRAY[x["code"]] = tray_entry(x, tot_, pay, v, f, CC, bl)
     page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.jpg", tint=tc(x))
 
 KIND = {"H R": "house-bill", "S": "senate-bill", "H RES": "house-resolution", "H J RES": "house-joint-resolution", "S J RES": "senate-joint-resolution", "H CON RES": "house-concurrent-resolution", "S CON RES": "senate-concurrent-resolution", "HR": "house-bill", "HRES": "house-resolution", "HJRES": "house-joint-resolution", "SJRES": "senate-joint-resolution", "HCONRES": "house-concurrent-resolution", "SCONRES": "senate-concurrent-resolution", "SRES": "senate-resolution", "S RES": "senate-resolution"}
@@ -738,7 +757,8 @@ def trust_pages():
 def main():
     if OUT.exists(): shutil.rmtree(OUT)
     (OUT / "data/zip").mkdir(parents=True); (OUT / "photos").mkdir()
-    for f in ("style.css", "app.js", "drawer.js"): shutil.copy(ROOT / "src" / f, OUT / f)
+    for f in ("style.css", "app.js", "drawer.js", "card.js"): shutil.copy(ROOT / "src" / f, OUT / f)
+    shutil.copytree(ROOT / "src/card-art", OUT / "card-art")
     shutil.copytree(ROOT / "src/fonts", OUT / "fonts"); shutil.copy(ROOT / "src/looks.css", OUT / "looks.css"); (OUT / "art/state").mkdir(parents=True)
     (OUT / "art/jobs.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg">' + "".join(f'<symbol id="{k}" viewBox="0 0 24 24"><path d="{d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>' for k, d in JOB.items()) + "</svg>")
     for s_ in STATES:
@@ -752,7 +772,7 @@ def main():
     for x in FORMER:
         if not x["sen"] and x["qq"]: set_q(x["qq"])
         member_page(x); set_q(keep)
-    proof_pages()
+    proof_pages(); render_cards()
     page("/former/", f"Members who left {SINCE} | MemberSpending", f"Members who left the House or Senate {SINCE if N > G.FIRST else f'during the {nth(N)} Congress'}, with their spending, votes and bills.", f'<h1>Former members</h1><p class="lede">{len(FORMER)} members left the House or Senate {SINCE if N > G.FIRST else f"during the {nth(N)} Congress"}. Their records stay here but are not ranked.</p><section class="card">{table(MH + "<th class=n>Left office</th><th class=n>Votes missed</th><th class=n>Bills sponsored</th>", [f"<tr>{mcell(x)}<td class=n data-v={x['left']:%Y%m%d}>{sdate(str(x['left']))}</td>{cell(100*v['missed']/v['held'] if v and v['held'] else None, pc)}{cell(bl['sponsored'], str)}</tr>" for x in FORMER for v, bl, _ in [record(x)]])}<p class="src">{S_LEG}</p></section>')
     for k in R: rank_page(k)
     vote_pages()

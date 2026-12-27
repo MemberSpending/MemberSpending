@@ -24,6 +24,7 @@ jobs:
             data/raw/senate
             data/raw/bills
             data/raw/fec
+            data/build/cards/img
             data/raw/census/cd119_zcta.txt
           key: raw-${{ github.run_id }}
           restore-keys: raw-
