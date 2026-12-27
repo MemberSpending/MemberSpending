@@ -41,6 +41,27 @@ for u in {a for t in P.values() for a in re.findall(r'href="/how-we-count/#([^"]
 for f, t in P.items():   # member and senator pages carry Report a problem, with the page address in the message
     r = str(f.relative_to(S))
     if re.match(r"(member|senator)/[^/]+/index\.html$", r) and 'http-equiv="refresh"' not in t and not re.search(r'class="report" href="mailto:hello@memberspending\.com\?subject=[^"]*' + re.escape(r[:-10]), t): bad.append(f"{r}: no Report a problem link")
+# data drop timers: every timer has a source date and stands next to its "Last updated" line (scripts/schedule.py)
+import datetime as dt
+try: SCH = {t["id"]: t for t in json.loads((S / "schedule.json").read_text())["sources"]}
+except (OSError, ValueError, KeyError): SCH = None; bad.append("schedule.json missing or unreadable")
+for t in (SCH or {}).values():
+    try:
+        if dt.date.fromisoformat(t["last_updated"]) > dt.date.today() + dt.timedelta(1): bad.append(f"timer {t['id']}: last_updated in the future")
+        dt.datetime.fromisoformat(t["next_expected"])
+    except (KeyError, TypeError, ValueError): bad.append(f"timer {t.get('id')}: no source date or no next date"); continue
+    if not isinstance(t.get("is_fixed"), bool) or not t.get("window_text") or not t.get("label"): bad.append(f"timer {t['id']}: missing fields")
+    if any(c in json.dumps(t, ensure_ascii=False) for c in "\u2014"): bad.append(f"timer {t['id']}: em dash")
+for f, t in P.items():
+    for m in re.finditer(r'<span class="tmr" data-cd="([^"]+)"', t):
+        if SCH is not None and m.group(1) not in SCH: bad.append(f"{f.relative_to(S)}: timer {m.group(1)} has no schedule entry")
+        o = max(t.rfind(x, 0, m.start()) for x in ("<li", "<p ", "<p>", "<tr"))   # the line, list item or table row the timer sits in
+        tag = t[o + 1:o + 3].strip(" >"); end = t.find(f"</{tag}>", m.start())
+        if o < 0 or end < 0 or not re.search(r"Last updated [A-Z][a-z]{2} \d{1,2}, 20\d\d", t[o:end]): bad.append(f"{f.relative_to(S)}: timer {m.group(1)} has no Last updated date")
+up = P.get(S / "updates/index.html")
+if up is None or "\u2014" in up: bad.append("updates/: missing or em dash")
+if "/updates/</loc>" not in (S / "sitemap.xml").read_text(): bad.append("updates/ not in the sitemap")
+if 'href="/updates/"' not in P.get(S / "index.html", ""): bad.append("no link to /updates/ on the home page")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")
 MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
 OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}

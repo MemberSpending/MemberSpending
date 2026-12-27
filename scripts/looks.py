@@ -152,4 +152,4 @@ def build(ns):
 <div class="stripes">{sec("", "Latest votes", votes(), allv)}</div>{sec(f"{len(g.shown)} lists", "Top of every list", lists, listool)}{compare("Side by side", "Compare any two members")}{sec(f"All House offices · {qn(Q)}", "Where the money went", money, moneyt)}{foot}'''
 
     for k, n, *_ in LOOKS:
-        g.page(f"/look/{k}/", f"MemberSpending: what your member of Congress spends ({n})", "Look up any member of Congress by name or ZIP. See how they vote, office spending, staff pay, bills and campaign money.", f'<h1 class="vh">What Congress spends, and how it votes</h1><div class="look">{P[k]}</div>', index=False, look=k)
+        g.page(f"/look/{k}/", f"MemberSpending: what your member of Congress spends ({n})", "Look up any member of Congress by name or ZIP. See how they vote, office spending, staff pay, bills and campaign money.", f'<h1 class="vh">What Congress spends, and how it votes</h1><div class="look">{P[k]}{sec("Coming up", "Next data drops", g.drop_list(), '<a href="/updates/">All sources →</a>', "drops", "drops")}</div>', index=False, look=k)

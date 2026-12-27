@@ -507,3 +507,10 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 }
 @media(max-width:640px) and (prefers-reduced-motion:no-preference){html:not([data-theme]):has(main>.home0) .tape{position:relative;z-index:16;overflow:clip visible}html:not([data-theme]):has(main>.home0) .tape button::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-8px}}
 @media(max-width:640px) and (max-height:699.98px){html:not([data-theme]):has(main>.home0){--k:calc(552px + env(safe-area-inset-bottom,0px))}html:not([data-theme]):has(main>.home0) .tape{display:none}}
+/* Data drop timers (scripts/schedule.py, src/app.js): theme colours only, never party colours */
+.drops{margin:30px 0 10px}.drops>.strip{margin-bottom:12px}
+.drl{list-style:none;margin:0;padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px 26px}.drl.card{margin:0}
+.drl li{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}.drl .k{margin:0}
+.drl .tmr{display:flex;flex-direction:column-reverse;gap:3px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.drl .cdn{font-size:22px;font-weight:800;line-height:1.15}
+.cdn{font-variant-numeric:tabular-nums;white-space:nowrap}.cdl .cdu{white-space:nowrap}.cdl .cdu::before{content:"· "}
