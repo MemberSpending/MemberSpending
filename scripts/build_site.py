@@ -1097,13 +1097,13 @@ def main():
     page("/", "MemberSpending: what your member of Congress spends", "Look up any member of Congress by name or ZIP. See how they vote, office spending, staff pay, bills and campaign money.", f'''<h1 class="vh">What Congress spends, and how it votes</h1><div class="home0"></div>{power}
 {deck}
 {example_card()}
+{drops()}
 {pick}
 {strip(f"House spending, {qn(Q)}", f"All offices together. Change is from {qn(PQ)}.", '<a href="/category/">All categories →</a>')}<nav class="idx" aria-label="House spending, {qn(Q)}">{idx}</nav>
 {strip("Top of every list", f"{len(shown)} lists", arrows("Lists"), "lists")}<nav class="chips tabs" aria-label="Groups of lists">{gnav}</nav>{groups(None)}<p class="ways">More ways to compare: <a href="/rankings/state-and-party/">by state and party</a> <a href="/before-congress/">jobs before Congress</a> <a href="/former/">former members</a></p>
 {strip("Latest votes", "Blue is Democrats, red is Republicans, gray is independents. The mark on the bar is the yes votes needed.")}
 <section class="vr"><div class="vh2"><h3>House <span>· through {sdate(ROLLS[-1]["date"])}</span></h3><a href="/votes/">All {len(ROLLS)} →</a>{arrows("House votes")}</div>{tickets(ROLLS, 12)}</section>
 <section class="vr"><div class="vh2"><h3>Senate <span>· through {sdate(SV["rolls"][-1]["date"])}</span></h3><a href="/votes/senate/">All {len(SV["rolls"]):,} →</a>{arrows("Senate votes")}</div>{tickets(SV["rolls"], 12)}</section><p class="src">{S_ROLL} {S_SV}</p>
-{drops()}
 {strip("Every state", f"Average House office, {qn(Q)}, and change from a year ago.", '<span id="sts">Sort <button type="button" data-k="n" aria-pressed="true">Most seats</button><button type="button" data-k="a" aria-pressed="false">A to Z</button><button type="button" data-k="c" aria-pressed="false">Biggest change</button></span>')}<nav class="st15" id="st15" aria-label="Every state">{"".join(f'<a href="/state/{s.lower()}/" title="{STATES[s]}" class="{held(s)}" data-c="{abs(SA[s]["chg"] or 0):.3f}"><b>{s}</b><small>{split(s).replace(" · ", "  ")}</small><span class="num">{K(SA[s]["avg"])}</span>{ac(SA[s]["chg"])}</a>' for s in byn)}</nav><p class="lg"><i class="pD"></i>More Democrats <i class="pR"></i>More Republicans <i class="tie"></i>Tied <span class="lsrc">{S_SOD}</span></p>''')
     looks.build({**globals(), **locals(), "cnt0": globals()["cnt"]})
     seen = J(LK / "urls.json", {}); live = {x["b"]: x["url"] for x in M + SENS + FORMER}
