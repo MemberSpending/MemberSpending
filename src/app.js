@@ -185,12 +185,14 @@
     try { kept = JSON.parse(sessionStorage.getItem('compare')) || kept; } catch (e) {}
     if (S[kept.at]) at = kept.at;
     var keep = function () { kept.at = at; try { sessionStorage.setItem('compare', JSON.stringify(kept)); } catch (e) {} };
-    var mark = function () { keep(); S.forEach(function (x, i) { x.inert = i !== at; x.classList.toggle('on', i === at); }); fit(); $('#at').textContent = (at + 1) + ' / ' + S.length; var ti = S[at].dataset.title, h = $('.strip h2', deck); if (h && ti) h.textContent = ti; all('[data-slide]', deck).forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.slide === at); });
+    var mark = function () { keep(); S.forEach(function (x, i) { x.inert = i !== at; x.classList.toggle('on', i === at); }); fit(); $('#at').textContent = (at + 1) + ' / ' + S.length; var ti = S[at].dataset.title, h = $('.strip h2', deck); if (h && ti) { h.textContent = ti; shrink(); } all('[data-slide]', deck).forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.slide === at); });
       // Matchups with nobody to pick get a VS button in place of Random
       var rb = $('#rando'), vs = !S[at].dataset.kind && !calm; rb.textContent = vs ? 'VS' : 'Random'; if (vs) rb.setAttribute('aria-label', 'Play the VS animation'); else rb.removeAttribute('aria-label'); sync(); };
     all('[data-slide]', deck).forEach(function (b) { b.addEventListener('click', function () { go(+b.dataset.slide); }); });
     // The strip is as tall as the comparison on show, so shorter ones leave no gap.
-    fit = function () { reel.style.height = S[at].offsetHeight + 'px'; }; if (window.ResizeObserver) { var ro = new ResizeObserver(fit); S.forEach(function (x) { ro.observe(x); }); }
+    // Phones: the title and each side's name and line under it stay on one line and get smaller when they are long.
+    var one = matchMedia('(max-width: 640px)'), shrink = function () { all('.strip h2, .slide.on .side>b, .slide.on .side>small', deck).forEach(function (e) { if (e.style.fontSize) e.style.fontSize = ''; if (!one.matches || document.documentElement.dataset.theme) return; var c = getComputedStyle(e), room = e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - 0.5, g = document.createRange(); g.selectNodeContents(e); for (var f = parseFloat(c.fontSize), m = f * 0.4; g.getBoundingClientRect().width > room && f > m;) e.style.fontSize = (f -= 0.5) + 'px'; }); };
+    fit = function () { shrink(); reel.style.height = S[at].offsetHeight + 'px'; }; if (document.fonts) document.fonts.ready.then(function () { fit(); }); if (window.ResizeObserver) { var ro = new ResizeObserver(fit); S.forEach(function (x) { ro.observe(x); }); }
     var go = function (i) { at = (i + S.length) % S.length; mark(); reel.scrollTo({ left: S[at].offsetLeft, behavior: calm ? 'auto' : 'smooth' }); };
     var settle; reel.addEventListener('scroll', function () { clearTimeout(settle); settle = setTimeout(function () { at = Math.round(reel.scrollLeft / reel.clientWidth); mark(); }, 120); });
     window.addEventListener('resize', function () { reel.scrollTo({ left: S[at].offsetLeft, behavior: 'auto' }); });
@@ -224,7 +226,7 @@
         c.sel[i].selectedIndex = j; var A = c.set[c.sel[0].selectedIndex], T = $('.tale', S[n]);
         if (c.k === 'boss') { tale(T, D.B, D.B.map(function () { return A[6]; }), A[7], true, D.U.H); all('th[scope=row]', T).forEach(function (h) { var v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); v.setAttribute('class', 'ji'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/art/jobs.svg#' + h.textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')); v.append(u); h.prepend(v); }); }
         else tale(T, D[who[c.k]].l, A[5], c.set[c.sel[1].selectedIndex][5], false, who[c.k] === 'S' ? D.U.S : D.U.H);
-        near(n, i); if (dealt) return; hit(n, i); kept.on[n] = c.sel.map(function (s) { return c.set[s.selectedIndex][3]; }); keep();
+        near(n, i); shrink(); if (dealt) return; hit(n, i); kept.on[n] = c.sel.map(function (s) { return c.set[s.selectedIndex][3]; }); keep();
       };
       // Nobody is the default. Each hour everyone gets a new random draw; anyone with a photo and office spending on file can come up. A missing figure shows n/a.
       var hour = Math.floor(Date.now() / 36e5), draw = function (salt, n) { var h = (hour * 2654435761 + salt * 40503) >>> 0; h = Math.imul(h ^ h >>> 16, 0x45d9f3b); h = Math.imul(h ^ h >>> 16, 0x45d9f3b); return ((h ^ h >>> 16) >>> 0) % n; };
