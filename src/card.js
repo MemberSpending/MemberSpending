@@ -132,7 +132,11 @@
       g.restore(); rr(x + 3, y + 3, w - 6, h - 6, Math.max(0, rad - 3)); g.lineWidth = 6; g.strokeStyle = C[p.p] || C.I; g.stroke();
       B.push({ kind: 'photo', x: x, y: y, w: w, h: h });
     };
-    var logo = function (x, y, px, al, mark) { return mark ? put('logo', 'MemberSpending.com', x, y, px, C.gold, al, true) : put('logo', 'MemberSpending.com', x, y, px, C.gold, al); };
+    var logo = function (x, y, px, al, mark) {   // the two e's of "Member" in party blue and red (owner 2026-12-27), the rest gold
+      var t = 'MemberSpending.com', an = !!mark, w = put('logo', t, -9999, -9999, px, 'rgba(0,0,0,0)', 'left', an), b = B[B.length - 1], x0 = al === 'center' ? x - w / 2 : al === 'right' ? x - w : x;
+      b.x = x0; b.y = y - px * (an ? .86 : .72); F(px, an); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      [['M', C.gold], ['e', C.D], ['mb', C.gold], ['e', C.R], ['rSpending.com', C.gold]].reduce(function (a, p) { g.fillStyle = p[1]; g.fillText(p[0], a, y); return a + tw(p[0]); }, x0);
+      return w; };
     // party square and role line; "Representative" shortens to "Rep." when the line would not fit, then to the seat alone
     var tag = function (p, x, y, px, bx, w, al) {
       var opts = [p.seat, p.seat.replace(/^Representative/, 'Rep.'), p.seat.split(DOT).pop()], gap = px * .4; F(px);
