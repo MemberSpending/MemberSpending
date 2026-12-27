@@ -10,7 +10,7 @@ const BLD = path.join(ROOT, 'data/build/cards'), CACHE = path.join(BLD, 'img'), 
 fs.mkdirSync(CACHE, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
 const T0 = Date.now(), D = JSON.parse(fs.readFileSync(path.join(SITE, 'data/drawer.json'))), DEFS = JSON.parse(fs.readFileSync(path.join(BLD, 'defs.json')));
 const sha = b => crypto.createHash('sha1').update(b).digest('hex');
-const eng = sha(fs.readFileSync(path.join(ROOT, 'src/card.js')) + fs.readFileSync(path.join(ROOT, 'src/card-art/dome.png')) + fs.readFileSync(path.join(ROOT, 'src/card-art/marble.png')) + (String(fs.readFileSync(path.join(ROOT, 'src/style.css'))).match(/:root\{[^}]*\}/) || [''])[0] + fs.readFileSync(path.join(SITE, 'fonts/inter.woff2')).length + fs.readFileSync(path.join(SITE, 'fonts/anton.woff2')).length);   // tokens and fonts, not the whole stylesheet
+const eng = sha(fs.readFileSync(path.join(ROOT, 'src/card.js')) + fs.readFileSync(path.join(ROOT, 'src/card-art/dome.png')) + fs.readFileSync(path.join(ROOT, 'src/card-art/logo-white.png')) + fs.readFileSync(path.join(ROOT, 'src/card-art/marble.png')) + (String(fs.readFileSync(path.join(ROOT, 'src/style.css'))).match(/:root\{[^}]*\}/) || [''])[0] + fs.readFileSync(path.join(SITE, 'fonts/inter.woff2')).length + fs.readFileSync(path.join(SITE, 'fonts/anton.woff2')).length);   // tokens and fonts, not the whole stylesheet
 const old = fs.existsSync(HASHES) ? JSON.parse(fs.readFileSync(HASHES)) : {}, now = {}, todo = [];
 for (const c of Object.keys(DEFS)) {
   const slug = DEFS[c].slug, e = D[c]; if (!e) continue; const ph = e[5] ? path.join(ROOT, 'data/raw/photos', e[5] + '.jpg') : '';

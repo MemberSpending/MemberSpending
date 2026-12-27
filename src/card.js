@@ -30,7 +30,7 @@
   };
   var load = function (cd, base) {   // every picture a card needs, loaded; resolves even if one fails
     var u = (cd.people || []).filter(function (p) { return p.photo; }).map(function (p) { return (base || '') + p.photo; });
-    u.push((base || '') + '/card-art/' + (isSen(cd) ? 'marble' : 'dome') + '.png');
+    u.push((base || '') + '/card-art/' + (isSen(cd) ? 'marble' : 'dome') + '.png'); u.push((base || '') + '/card-art/logo-white.png');
     return Promise.all(u.map(function (x) { return new Promise(function (r) { if (img(x, r) || imgs[x].complete) r(); }); }));
   };
   var isSen = function (cd) { var p = cd.people || []; return p.length > 0 && p.every(function (x) { return x.sen; }); };
@@ -132,11 +132,13 @@
       g.restore(); rr(x + 3, y + 3, w - 6, h - 6, Math.max(0, rad - 3)); g.lineWidth = 6; g.strokeStyle = C[p.p] || C.I; g.stroke();
       B.push({ kind: 'photo', x: x, y: y, w: w, h: h });
     };
-    var logo = function (x, y, px, al, mark) {   // the two e's of "Member" in party blue and red (owner 2026-12-27), the rest gold
-      var t = 'MemberSpending.com', an = !!mark, w = put('logo', t, -9999, -9999, px, 'rgba(0,0,0,0)', 'left', an), b = B[B.length - 1], x0 = al === 'center' ? x - w / 2 : al === 'right' ? x - w : x;
-      b.x = x0; b.y = y - px * (an ? .86 : .72); F(px, an); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    var logo = function (x, y, px, al, mark, k) {   // the owner's white dome, then the two e's of "Member" in party blue and red (owner 2026-12-27), the rest gold
+      var t = 'MemberSpending.com', an = !!mark, w = put('logo', t, -9999, -9999, px, 'rgba(0,0,0,0)', 'left', an), b = B[B.length - 1];
+      var ih = px * (k || (an ? 1.3 : 1.45)), iw = ih * 191 / 240, gap = px * .3, full = w + iw + gap, s0 = al === 'center' ? x - full / 2 : al === 'right' ? x - full : x, x0 = s0 + iw + gap;
+      var m = pic(base + '/card-art/logo-white.png'); if (m) g.drawImage(m, s0, y - ih, iw, ih);
+      b.x = s0; b.w = full; b.y = y - ih; b.h = ih; F(px, an); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
       [['M', C.gold], ['e', C.D], ['mb', C.gold], ['e', C.R], ['rSpending.com', C.gold]].reduce(function (a, p) { g.fillStyle = p[1]; g.fillText(p[0], a, y); return a + tw(p[0]); }, x0);
-      return w; };
+      return full; };
     // party square and role line; "Representative" shortens to "Rep." when the line would not fit, then to the seat alone
     var tag = function (p, x, y, px, bx, w, al) {
       var opts = [p.seat, p.seat.replace(/^Representative/, 'Rep.'), p.seat.split(DOT).pop()], gap = px * .4; F(px);
@@ -184,7 +186,7 @@
           if (c[1] && !c.none) { var pw = fit(c[1], 26, 21, 560 - w - 120 > 60 ? 560 - w - 120 : 120); put('per', c[1], q[2] === 'left' ? q[1] + w + 18 : q[1] - w - 18, by, pw, C.note, q[2]); }
         });
       });
-      logo(72, DH - 53, 40, 'left');
+      logo(72, DH - 53, 40, 'left', false, .8);
       var L = wrap('Data: ' + cd.src.join(', '), 21, 1000, 2);
       L.forEach(function (x, i) { put('small', x, 1600, DH - 66 - (L.length - 1 - i) * 25, 21, C.note, 'right'); }); put('small', stamp, 1600, DH - 38, 21, C.ivory, 'right');
     }
@@ -192,7 +194,7 @@
     // Head to head, tall (spec pages 3 and 4)
     function tallVs() {
       var r = sen ? 160 : 98, cy = sen ? 330 : 595, xs = [247, 694], t = sen ? [540, 638, 690] : [755, 845, 890];
-      if (!sen) { dome(320, 40, 300, 357); logo(470, 448, 41, 'center'); } else logo(470, 114, 44, 'center');
+      if (!sen) { dome(320, 40, 300, 357); logo(470, 448, 41, 'center', false, .8); } else logo(470, 114, 44, 'center', false, .8);
       ppl.forEach(function (p, i) { photo(p, xs[i] - r, cy - r, 2 * r, 2 * r, true); names(p, xs[i], 400, 'center', [t[0], 41], [t[1], 84], [t[2], 28, 30]); });
       put('vs', 'VS', 470, cy + 25, 57, C.gold, 'center', true);
       var y0 = sen ? 743 : 917, y1 = 1555, gap = 15, n = rows.length, rh = Math.min(sen ? 260 : 205, (y1 - y0 - 2 * gap) / 3), top = y0 + ((y1 - y0) - (n * rh + (n - 1) * gap)) / 2;
@@ -232,8 +234,8 @@
     // Single member, tall (spec pages 7 and 8): one row per number, label left, value right
     function tallSingle() {
       var p = ppl[0], y;
-      if (!sen) { dome(320, 40, 300, 357); logo(470, 457, 57, 'center', true); photo(p, 330, 486, 280, 280, false, 26); y = 766; }
-      else { logo(470, 115, 62, 'center', true); photo(p, 240, 147, 460, 560, false, 28); y = 707; }
+      if (!sen) { dome(320, 40, 300, 357); logo(470, 457, 57, 'center', true, 1); photo(p, 330, 486, 280, 280, false, 26); y = 766; }
+      else { logo(470, 115, 62, 'center', true, 1); photo(p, 240, 147, 460, 560, false, 28); y = 707; }
       names(p, 470, 800, 'center', [y + 60, 41], [y + 179, 120], [y + 239, 32, 36]);
       var y0 = y + 282, y1 = 1480, n = Math.max(2, rows.length), gap = 18, rh = (y1 - y0 - gap * (n - 1)) / n, top = y0 + ((y1 - y0) - (rows.length * rh + (rows.length - 1) * gap)) / 2;
       rows.forEach(function (rw, i) {
