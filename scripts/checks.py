@@ -29,7 +29,7 @@ for f, t in P.items():
         if k in staff: bad.append(f"{n}: staff name shown: {k}")
 for f, t in P.items():   # every member and senator page carries its own share card
     if re.match(r"(member|senator)/[^/]+/index\.html$", str(f.relative_to(S))):
-        m = re.search(r'og:image" content="https://memberspending\.com(/cards/member/[^"]+\.png)"', t)
+        m = re.search(r'og:image" content="https://memberspending\.com(/cards/member/[^"]+\.jpg)"', t)
         if not m or not (S / m.group(1).lstrip("/")).is_file(): bad.append(f"{f.relative_to(S)}: no share card")
         elif (S / m.group(1).lstrip("/")).stat().st_size > 150_000: bad.append(f"{m.group(1)}: card over 150 KB")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")

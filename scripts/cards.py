@@ -1,13 +1,13 @@
-"""Share cards: one 1200x630 PNG per member, used as the link preview (og:image, twitter:image).
+"""Share cards: one 1200x630 JPEG per member, used as the link preview (og:image, twitter:image).
 Labels and numbers only, no sentences. Same layout and wording for every member and both parties.
 Party color goes only on the numbers and the R/D/I tag. Cards are cached in data/build/cards and
 redrawn only when their numbers, photo or this design change."""
 import hashlib, json, pathlib, shutil
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONT, CACHE = ROOT / "src/fonts", ROOT / "data/build/cards"
-DESIGN = "2"   # raise to redraw every card after a design change
+DESIGN = "3"   # raise to redraw every card after a design change
 W, H = 1200, 630
-BG, EDGE, GOLD, TXT, MUTE = (22, 24, 29), (201, 162, 39), (226, 190, 92), (245, 245, 240), (178, 180, 186)
+BG, EDGE, GOLD, TXT, MUTE = (16, 15, 14), (201, 152, 70), (226, 190, 92), (245, 245, 240), (178, 180, 186)
 PARTY = {"D": (88, 150, 255), "R": (240, 84, 84), "I": (180, 184, 192)}   # 5.4:1, 4.9:1 and 8.9:1 on BG
 LABELS = {"office_year", "office_q", "office_6mo", "vs_house", "vs_senate", "raised"}   # the fixed label list, see LABEL
 LABEL = {"office_year": "Office spending {y}", "office_q": "Office spending Q{q}", "office_6mo": "Office spending", "vs_house": "Vs House average", "vs_senate": "Vs Senate average", "raised": "Campaign money raised"}
@@ -30,51 +30,65 @@ def fit(d, text, name, size, width, weight=None):
     return font(name, size, weight)
 
 
+def background(sen):
+    """The owner's party-neutral background (data/lookup/card_bg), fitted to 1200x630 without squashing:
+    a plain strip is taken out of the dark lower middle so the gold frame and the dome stay whole."""
+    from PIL import Image
+    k = "senate" if sen else "house"
+    if k not in _fonts:
+        im = Image.open(ROOT / f"data/lookup/card_bg/{k}-wide.png").convert("RGB"); w, h = im.size
+        cut = h - round(w * H / W); a, f = round(h * .7), 24   # rows a..a+cut go, with a 24-row blend
+        top, bot = im.crop((0, 0, w, a + f)), im.crop((0, a + cut, w, h))
+        out = Image.new("RGB", (w, h - cut)); out.paste(top, (0, 0)); out.paste(bot, (0, a))
+        mask = Image.linear_gradient("L").resize((w, f)); out.paste(top.crop((0, a, w, a + f)), (0, a), Image.eval(mask, lambda v: 255 - v))
+        _fonts[k] = out.resize((W, H), Image.LANCZOS)
+    return _fonts[k].copy()
+
+
 def draw(c, photo):
-    from PIL import Image, ImageDraw, ImageOps
-    im = Image.new("RGB", (W, H), BG)
-    glow = Image.new("L", (W, H), 0); g = ImageDraw.Draw(glow)
-    for i in range(60, 0, -1): g.ellipse((W * .5 - 9 * i, H * .5 - 5 * i, W * .5 + 9 * i, H * .5 + 5 * i), fill=int(28 * (1 - i / 60) + 2))
-    im.paste(Image.new("RGB", (W, H), (60, 52, 30)), (0, 0), glow)
-    d = ImageDraw.Draw(im); col = PARTY[c["p"]]
-    d.rectangle((10, 10, W - 11, H - 11), outline=EDGE, width=2)
-    x0 = 60
-    if photo:   # official portrait, 300 x 366
-        p = ImageOps.fit(Image.open(photo).convert("RGB"), (282, 344), Image.LANCZOS, centering=(.5, .15))
-        im.paste(p, (x0, 60)); d.rectangle((x0 - 2, 58, x0 + 283, 405), outline=EDGE, width=2)
-    else:       # initials in the neutral site color
-        d.ellipse((x0 + 11, 90, x0 + 271, 350), fill=(44, 46, 54), outline=EDGE, width=3)
-        d.text((x0 + 141, 220), c["ini"], font=font("anton", 120), fill=GOLD, anchor="mm")
-    d.text((x0, 432), "Official portrait, U.S. Congress" if photo else "", font=font("inter", 17, 500), fill=MUTE)
-    x1, wr = 390, W - 390 - 60
-    d.text((x1, 58), c["name"], font=fit(d, c["name"], "inter", 58, wr, 800), fill=TXT)
+    from PIL import ImageDraw, ImageOps, Image
+    im = background(c["sen"]); d = ImageDraw.Draw(im); col = PARTY[c["p"]]
+    px, py, pw, ph = 880, 52, 260, 317   # portrait on the right; the House dome sits top left
+    if photo:
+        p = ImageOps.fit(Image.open(photo).convert("RGB"), (pw, ph), Image.LANCZOS, centering=(.5, .15))
+        im.paste(p, (px, py)); d.rectangle((px - 2, py - 2, px + pw + 1, py + ph + 1), outline=EDGE, width=2)
+        d.text((px + pw, py + ph + 12), "Official portrait, U.S. Congress", font=font("inter", 15, 500), fill=MUTE, anchor="ra")
+    else:   # initials in the neutral site color
+        r = 120; cx, cy = px + pw // 2, py + ph // 2
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(38, 36, 34), outline=EDGE, width=3)
+        d.text((cx, cy), c["ini"], font=font("anton", 110), fill=GOLD, anchor="mm")
+    x1 = 60 if c["sen"] else 240; wn = px - 40 - x1
+    d.text((x1, 52), c["name"], font=fit(d, c["name"], "inter", 58, wn, 800), fill=TXT)
     tag = c["p"]; tf = font("inter", 30, 800); tw = d.textlength(tag, font=tf)
     d.rounded_rectangle((x1, 140, x1 + tw + 28, 184), 8, fill=col); d.text((x1 + 14, 162), tag, font=tf, fill=BG, anchor="lm")
-    d.text((x1 + tw + 46, 162), c["seat"], font=fit(d, c["seat"], "inter", 30, wr - tw - 46, 600), fill=TXT, anchor="lm")
-    nums = c["nums"][:3]; cw = wr / max(1, len(nums))
-    nf = min((fit(d, v, "anton", 92, cw - 18) for _, v in nums), key=lambda f: f.size, default=None)   # one size for all numbers
+    d.text((x1 + tw + 46, 162), c["seat"], font=fit(d, c["seat"], "inter", 30, wn - tw - 46, 600), fill=TXT, anchor="lm")
+    nums = c["nums"][:3]; x0, wr = 60, px - 40 - 60; cw = wr / max(1, len(nums))
+    lab = lambda k: LABEL[k].format(y=c.get("year", ""), q=c.get("qn", "")).upper()
+    nf = min((fit(d, v, "anton", 96, cw - 18) for _, v in nums), key=lambda f: f.size, default=None)   # one size for all numbers
     for i, (k, v) in enumerate(nums):
-        x = x1 + i * cw
-        d.text((x, 226), LABEL[k].format(y=c.get("year", ""), q=c.get("qn", "")).upper(), font=fit(d, LABEL[k].format(y=c.get("year", ""), q=c.get("qn", "")).upper(), "inter", 19, cw - 16, 700), fill=MUTE)
-        d.text((x, 256), v, font=nf, fill=col)
-    d.line((x1, 400, W - 60, 400), fill=(70, 66, 52), width=2)
+        x = x0 + i * cw
+        d.text((x, 290), lab(k), font=fit(d, lab(k), "inter", 19, cw - 16, 700), fill=MUTE)
+        d.text((x, 318), v, font=nf, fill=col)
+    d.line((60, 448, W - 60, 448), fill=(92, 78, 46), width=2)
     u = "memberspending.com" + c["url"].rstrip("/")
-    d.text((x1, 420), u, font=fit(d, u, "inter", 40, wr, 800), fill=TXT)
-    d.text((x1, 490), c["src"], font=fit(d, c["src"], "inter", 20, wr, 500), fill=MUTE)
-    d.text((x1, 522), "Not affiliated with the U.S. House or Senate", font=font("inter", 18, 500), fill=MUTE)
-    d.text((x0, 540), "MemberSpending", font=font("anton", 44), fill=GOLD)
+    d.text((60, 466), u, font=fit(d, u, "inter", 40, W - 120, 800), fill=TXT)
+    d.text((60, 530), c["src"], font=fit(d, c["src"], "inter", 19, 760, 500), fill=MUTE)
+    d.text((60, 558), "Not affiliated with the U.S. House or Senate", font=font("inter", 17, 500), fill=MUTE)
+    d.text((W - 60, 580), "MemberSpending", font=font("anton", 40), fill=GOLD, anchor="rs")
     return im
 
 
 def make(c, photo, out):
-    """c: name, ini, p (D/R/I), seat, url, nums [(label key, text)], src, year. Writes out (a .png path)."""
+    """c: name, ini, p (D/R/I), sen, seat, url, nums [(label key, text)], src, year. Writes out (a .jpg path)."""
     assert all(k in LABELS for k, _ in c["nums"]), c["nums"]
     CACHE.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1((DESIGN + json.dumps(c, sort_keys=True) + (str(photo.stat().st_mtime) if photo else "")).encode()).hexdigest()[:16]
-    f = CACHE / f"{c['slug']}-{key}.png"
+    f = CACHE / f"{c['slug']}-{key}.jpg"
     if not f.exists():
-        for old in CACHE.glob(f"{c['slug']}-*.png"):
+        for old in CACHE.glob(f"{c['slug']}-*.*"):
             if old.stem.rsplit("-", 1)[0] == c["slug"]: old.unlink()
-        im = draw(c, photo).quantize(256, method=2, dither=0)
-        im.save(f, "PNG", optimize=True)
+        im = draw(c, photo)   # JPEG with full color detail: the soft glow makes PNG too big
+        for q in (88, 85, 82, 78, 74, 70):
+            im.save(f, "JPEG", quality=q, optimize=True, progressive=True, subsampling=0)
+            if f.stat().st_size <= 140_000: break
     out.parent.mkdir(parents=True, exist_ok=True); shutil.copy(f, out)

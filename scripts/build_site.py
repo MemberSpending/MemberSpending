@@ -396,9 +396,9 @@ def share_card(x, f, ytd):
         nums += [("office_q", cash(x["q"]["total"])), ("vs_house", cash(x["q"]["total"] - FMEAN, True))]; src.append(f"U.S. House Statement of Disbursements, {qn(Q)}")
     if f and f["raised"] > 0: nums.append(("raised", cash(f["raised"]))); src.append(f"FEC, {G.CYCLE - 1}–{G.CYCLE}")
     p = x["party"][0] if x["party"][0] in "DR" else "I"
-    c = dict(slug=x["slug"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}',
+    c = dict(slug=x["slug"], sen=x["sen"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}',
              url=x["url"], nums=nums, src="Data: " + "; ".join(src) if src else "Data: congress-legislators", year=Q[:4], qn=Q[5])
-    cards.make(c, RAW / f"photos/{x['b']}.jpg" if x["photo"] else None, OUT / f"cards/member/{x['slug']}.png")
+    cards.make(c, RAW / f"photos/{x['b']}.jpg" if x["photo"] else None, OUT / f"cards/member/{x['slug']}.jpg")
 def member_page(x):
     b, q = x["b"], x["q"]; v = V.get(b); bl = BL[b]; f = FEC.get(b); P = []; nav = []; PX = "senate-" if x["sen"] else ""; SRC = S_SV if x["sen"] else S_VOTE; LAST = SV["last"] if x["sen"] else VOTES["last"]
     CC, WHEN, SB_ = CONGRESS, THIS, S_SB if x["sen"] else S_BILL; v, bl, CC = record(x)
@@ -465,7 +465,7 @@ def member_page(x):
     boxes += box("Salary so far", f'≈${x["life"]/1e6:.2f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
     head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
     share_card(x, f, ytd if not x["sen"] and q else None)
-    page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.png", tint=tc(x))
+    page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.jpg", tint=tc(x))
 
 KIND = {"H R": "house-bill", "S": "senate-bill", "H RES": "house-resolution", "H J RES": "house-joint-resolution", "S J RES": "senate-joint-resolution", "H CON RES": "house-concurrent-resolution", "S CON RES": "senate-concurrent-resolution", "HR": "house-bill", "HRES": "house-resolution", "HJRES": "house-joint-resolution", "SJRES": "senate-joint-resolution", "HCONRES": "house-concurrent-resolution", "SCONRES": "senate-concurrent-resolution", "SRES": "senate-resolution", "S RES": "senate-resolution"}
 for c_, H_, S_ in [(CONGRESS, ROLLS, SV["rolls"])] + [(c, o["rolls"], o["senate"]["rolls"]) for c, o in OLD.items()]:
