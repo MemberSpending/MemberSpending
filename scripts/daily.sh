@@ -17,6 +17,7 @@ STEP="downloading votes, bills and members"; python3 scripts/fetch_other.py memb
 python3 scripts/fetch_other.py photos senate_photos former_photos votes senate_votes bills senate_bills
 D=$(date +%u); M=$(date +%m-%d); FULL=no
 if [ "$D" = 1 ] || [ "${1:-}" = full ]; then FULL=yes; STEP="downloading campaign money and awards"; python3 scripts/fetch_other.py fec awards agencies wikidata; fi
+if [ $FULL = no ] && python3 scripts/schedule.py fec-due; then STEP="downloading campaign money"; python3 scripts/fetch_other.py fec; fi   # every day for 5 days after an FEC filing deadline
 SOD=no; case "$M" in 02-01|02-15|05-01|05-15|08-01|08-15|11-01|11-15) SOD=yes;; esac
 if [ $SOD = yes ] || python3 scripts/schedule.py sod-due; then STEP="downloading House spending"; python3 scripts/fetch_sod.py 8; fi   # also every day while a report is due or late
 STEP="reading the data"; python3 scripts/parse_sod.py; python3 scripts/parse_other.py

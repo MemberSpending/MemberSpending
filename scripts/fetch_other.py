@@ -72,8 +72,12 @@ def bills(): billzips(("hr", "hjres"))
 def senate_bills(): billzips(("s", "sjres"))
 
 def fec():
+    """Official FEC bulk files only. Individual contribution files (donor names and addresses) are never downloaded."""
+    B = "https://www.fec.gov/files/bulk-downloads"
+    for y in (C.WANT - 2, C.WANT - 4, C.WANT - 6): save(f"{B}/{y}/weball{y % 100}.zip", f"fec/weball{y % 100}.zip")   # past cycles for the member pages; kept once downloaded
+    save(f"{B}/{C.WANT}/committee_summary_{C.WANT}.csv", f"fec/committee_summary_{C.WANT}.csv", True)   # small (unitemized) and larger (itemized) donation totals
     # weball goes last: the site moves to a new cycle only when that file is here
-    for L in (("pas2", "cm", "cn", "ccl"), ("weball",)): pool(lambda f: save(f"https://www.fec.gov/files/bulk-downloads/{C.WANT}/{f}{YY}.zip", f"fec/{f}{YY}.zip", True), L, 3)
+    for L in (("pas2", "cm", "cn", "ccl"), ("weball",)): pool(lambda f: save(f"{B}/{C.WANT}/{f}{YY}.zip", f"fec/{f}{YY}.zip", True), L, 3)
 
 def census():
     save("https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/tab20_cd11920_zcta520_natl.txt", "census/cd119_zcta.txt")

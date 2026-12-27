@@ -62,6 +62,47 @@ up = P.get(S / "updates/index.html")
 if up is None or "\u2014" in up: bad.append("updates/: missing or em dash")
 if "/updates/</loc>" not in (S / "sitemap.xml").read_text(): bad.append("updates/ not in the sitemap")
 if 'href="/updates/"' not in P.get(S / "index.html", ""): bad.append("no link to /updates/ on the home page")
+# campaign money (plan v30): the lists exist and are in the sitemap, every page says what the money is and where it is from, and no person is named as a giver
+import io, zipfile
+SM = (S / "sitemap.xml").read_text(); CMP = {str(f.relative_to(S))[:-10]: t for f, t in P.items() if str(f.relative_to(S)).startswith("campaign-money/")}
+for n in ["campaign-money/"] + [f"campaign-money/{px}{k}/" for px in ("", "senate-") for k in ("raised", "cash", "pac-share", "small-donor-share", "own-money")]:
+    if n not in CMP: bad.append(f"{n}: missing")
+CWORD = re.compile(r"\b(bought|owned by|puppet|bankrolled|in the pocket|war chest|influence|donors? names?:)\b", re.I)
+for n, t in CMP.items():
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", t))
+    if f"/{n}</loc>" not in SM: bad.append(f"{n}: not in the sitemap")
+    if not re.search(r"private (funds|campaign money), not taxpayer money", txt): bad.append(f"{n}: does not say private funds, not taxpayer money")
+    if not re.search(r'<p class="src">[^<]*Source: Federal Election Commission[^<]*20\d\d–20\d\d election cycle', t): bad.append(f"{n}: no FEC source line with its period")
+    if 'data-cd="fec"' not in t or "Last updated" not in txt: bad.append(f"{n}: no campaign filing timer or Last updated date")
+    if w := CWORD.search(txt): bad.append(f"{n}: word '{w.group()}'")
+    if "fec.gov/data/committee" in t or "Top PACs" in t: bad.append(f"{n}: a list page names givers")
+for o in ("raised", "senate-raised"):
+    if f"/campaign-money/{o}/" not in (S / "rankings" / o / "index.html").read_text(): bad.append(f"rankings/{o}/ does not forward to /campaign-money/{o}/")
+FEC_RAW = ROOT / "data/raw/fec"
+for f in FEC_RAW.glob("*"):   # files that list individual donors must never be downloaded
+    if re.match(r"(indiv|itcont|oth|itoth|by_date)", f.name, re.I): bad.append(f"data/raw/fec/{f.name}: an individual contributions file is in the data folder")
+PACS = {}
+for f in FEC_RAW.glob("cm*.zip"):
+    z = zipfile.ZipFile(f)
+    for l in io.TextIOWrapper(z.open(z.namelist()[0]), "latin1"):
+        r = l.split("|")
+        if r[9] in ("N", "Q", "V", "W", "O"): PACS[r[0]] = " ".join(r[1].upper().split())   # committee types that are PACs; never a person or a candidate's own committee
+for b, v in json.loads((ROOT / "data/build/fec.json").read_text()).items():
+    if extra := set(v) - {"id", "raised", "spent", "cash", "ind", "pac", "party", "self", "debt", "through", "pacs", "item", "unitem", "past"}: bad.append(f"fec.json {b}: unexpected fields {sorted(extra)}")
+ncamp = 0
+for f, t in P.items():
+    r = str(f.relative_to(S))
+    if not re.match(r"(member|senator)/[^/]+/index\.html$", r) or 'id="campaign"' not in t: continue
+    ncamp += 1; c = t[t.index('id="campaign"'):]; c = c[:c.index("</section>")]; txt = html.unescape(re.sub(r"<[^>]+>", " ", c))
+    if "Campaign money (private funds, not taxpayer money)" not in txt: bad.append(f"{r}: campaign tab has no private funds label")
+    if not re.search(r"Source: Federal Election Commission bulk data, file date [A-Z][a-z]{2} \d{1,2}, 20\d\d, last report covers through [A-Z][a-z]{2} \d{1,2}, 20\d\d\. Individual donors are never listed\.", txt): bad.append(f"{r}: campaign tab has no source line with file date and coverage date")
+    if not re.search(r'href="https://www\.fec\.gov/data/candidate/[HS]\d[A-Z]{2}\d{5}/"', c): bad.append(f"{r}: campaign tab has no fec.gov link")
+    if w := CWORD.search(re.sub(r"<table.*?</table>", " ", c, flags=re.S)): bad.append(f"{r}: campaign tab word '{w.group()}'")
+    for tb in re.findall(r"<table.*?</table>", c, re.S):   # the only names in the tab are PAC committees from the FEC committee file
+        for row in re.findall(r"<tr><td>(.*?)</td>", tb, re.S):
+            m = re.fullmatch(r'<a href="https://www\.fec\.gov/data/committee/(C\d{8})/">(.*?)</a>', row)
+            if not m or PACS.get(m.group(1)) != " ".join(html.unescape(m.group(2)).upper().split()): bad.append(f"{r}: campaign tab names something that is not a PAC in the FEC committee file: {row[:60]}"); break
+if ncamp < 500: bad.append(f"only {ncamp} member pages have a campaign tab")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")
 MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
 OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}
