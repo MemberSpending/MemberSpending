@@ -103,6 +103,49 @@ for f, t in P.items():
             m = re.fullmatch(r'<a href="https://www\.fec\.gov/data/committee/(C\d{8})/">(.*?)</a>', row)
             if not m or PACS.get(m.group(1)) != " ".join(html.unescape(m.group(2)).upper().split()): bad.append(f"{r}: campaign tab names something that is not a PAC in the FEC committee file: {row[:60]}"); break
 if ncamp < 500: bad.append(f"only {ncamp} member pages have a campaign tab")
+# privately paid trips (plan v30): pages exist and are in the sitemap, each says what the money is, where the numbers are from and their period, and no staff member is named
+import xml.etree.ElementTree as ET
+TRP = {str(f.relative_to(S))[:-10]: t for f, t in P.items() if str(f.relative_to(S)).startswith("trips/")}
+TSRC = re.compile(r"Source: Office of the Clerk, U\.S\. House, Gift Travel Filings, yearly files 20\d\d to 20\d\d, file date [A-Z][a-z]{2} \d{1,2}, 20\d\d\.")
+TWORD = re.compile(r"\b(junkets?|vacations?|freebies?|perks?|lavish|luxury|luxurious|getaways?|boondoggle)\b", re.I)
+def trip_part(n, t, txt):
+    if "private money, not taxpayer money" not in txt: bad.append(f"{n}: trips do not say private money, not taxpayer money")
+    if "A sponsored trip is allowed under House rules and does not mean wrongdoing." not in txt: bad.append(f"{n}: trips have no context line")
+    if not TSRC.search(txt): bad.append(f"{n}: trips have no source line with its period and file date")
+    if 'data-cd="trips"' not in t or "Last updated" not in txt: bad.append(f"{n}: trips have no timer or Last updated date")
+    if w := TWORD.search(txt): bad.append(f"{n}: trips word '{w.group()}'")
+    if "/gtimages/ST/" in t: bad.append(f"{n}: links a staff travel form")
+for n in ("trips/", "trips/members/", "trips/sponsors/"):
+    if n not in TRP: bad.append(f"{n}: missing")
+if sum(n.startswith("trips/sponsor/") for n in TRP) < 50: bad.append("fewer than 50 trip sponsor pages")
+TTXT = {}
+for n, t in TRP.items():
+    TTXT[n] = txt = html.unescape(re.sub(r"<[^>]+>", " ", t)); trip_part(n, t, txt)
+    if f"/{n}</loc>" not in SM: bad.append(f"{n}: not in the sitemap")
+ntrip = 0
+for f, t in P.items():
+    r = str(f.relative_to(S))
+    if re.match(r"senator/[^/]+/index\.html$", r) and 'id="trips"' in t: bad.append(f"{r}: a senator page has House trips")
+    if not re.match(r"member/[^/]+/index\.html$", r) or 'id="trips"' not in t: continue
+    ntrip += 1; c = t[t.index('id="trips"'):]; c = c[:c.index("</section>")]; TTXT[r] = txt = html.unescape(re.sub(r"<[^>]+>", " ", c)); trip_part(r, c, txt)
+if ntrip < 400: bad.append(f"only {ntrip} House member pages have a trips section")
+TJ = ROOT / "data/build/trips.json"
+if TJ.exists():
+    for t in json.loads(TJ.read_text())["trips"]:
+        if set(t) - {"b", "t", "d0", "d1", "y", "dest", "sp", "sk", "docs"} or (t["t"] == "s" and "docs" in t): bad.append("trips.json: a trip carries a field that could name a traveler"); break
+tk = lambda s: re.findall(r"[a-z]+", s.lower())
+tstaff = set(); mnames = {" ".join(tk(m[0])) for m in members}
+for f in (ROOT / "data/raw/trips").glob("*Travel.zip"):   # everyone who filed for an office whose member has a different last name is staff
+    z = zipfile.ZipFile(f)
+    for el in ET.fromstring(z.read(f.name.replace(".zip", ".xml"))):
+        fl, mb = tk(el.findtext("FilerName") or ""), tk((el.findtext("MemberName") or "").split(",")[0])
+        if len(fl) >= 2 and mb and not set(fl) & set(mb) and " ".join(fl) not in mnames: tstaff.add(" ".join(fl))
+if TRP and len(tstaff) < 1000: bad.append(f"only {len(tstaff)} trip filers to test against; is data/raw/trips complete?")
+mlast = {w for m in members for w in tk(m[0])}
+for n, txt in TTXT.items():
+    words = " " + " ".join(tk(txt)) + " "
+    hit = next((s_ for s_ in tstaff if f" {s_} " in words and not set(s_.split()) <= mlast), None)
+    if hit: bad.append(f"{n}: a staff traveler's name is shown")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")
 MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
 OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}

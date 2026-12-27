@@ -228,6 +228,7 @@ def timer(id):
     t = TIMER[id]; a = {"cd": id, "k": t["kind"], "at": _at(t["next_expected"]), "lead": t["lead"]}
     if t.get("window_end"): a.update(end=_at(t["window_end"], True), open=t["open_text"], late=t["late_text"])
     if t.get("after"): a["after"] = t["after"]
+    if t.get("step"): a["step"] = t["step"]
     if t.get("news_until"): a.update(news=t["news_until"], nt=t["window_text"].rstrip("."))
     return '<span class="tmr" ' + " ".join(f'data-{k}="{e(v)}"' for k, v in a.items()) + f'>{e(t["window_text"])}</span>'
 updated = lambda id: f'Last updated {sdate(TIMER[id]["last_updated"])}'
@@ -592,6 +593,7 @@ def member_page(x):
         cyc = [(y, a) for y, a, _, _ in f.get("past", [])] + [(G.CYCLE, f["raised"])]; top = max(a for _, a in cyc)
         past = (f'<h3 style="margin-top:28px">Raised in each election cycle</h3><div class="bars">' + "".join(brow(f"{y - 1} to {y}", a, top, f"</span><span>{amt(a)}") for y, a in cyc) + f'</div><p class="k">Each cycle is two years. The {G.CYCLE - 1} to {G.CYCLE} cycle is still open until its last report. Earlier cycles count campaigns for any federal office under this member\'s FEC candidate IDs.</p>') if len(cyc) > 1 else ""
         sec("campaign", "Campaign", f'<h2>{CAMP_LABEL}</h2><div class="facts"><div><div class="big">{big(f["raised"])}</div><div class="k">Raised, {G.CYCLE - 1} to {G.CYCLE} cycle{", " + rk(PX + "raised", x) if RANK[PX + "raised"].get(b) else ""}</div></div><div><div class="mid">{big(f["spent"])}</div><div class="k">Spent</div></div><div><div class="mid">{big(f["cash"])}</div><div class="k">Cash on hand{", " + rk(PX + "cash", x) if RANK[PX + "cash"].get(b) else ""}</div></div><div><div class="mid">{big(f["debt"])}</div><div class="k">Debts owed by the campaign</div></div></div><h3>Where it came from</h3><div class="bars">' + "".join(f'<div class="bar"><span>{n}</span><span class="track"><span class="fill" style="width:{min(100, 100*a/mx):.1f}%"></span></span><span>{100*a/mx:.0f}%</span><span>{amt(a)}</span></div>' for n, a in rows) + "</div>" + small + (f'<h3 style="margin-top:28px">Top PACs giving to this campaign</h3>' + table("<th>PAC</th><th class=n>Given</th>", [f'<tr><td><a href="https://www.fec.gov/data/committee/{c}/">{e(vname(n))}</a></td><td class="n">{usd(a)}</td></tr>' for n, a, c in f["pacs"]], sort=False) if f["pacs"] else "") + past + f'<p><a href="https://www.fec.gov/data/candidate/{f["id"]}/">See this campaign on fec.gov</a> · <a href="/campaign-money/">Campaign money lists</a></p><p class="src">Source: Federal Election Commission bulk data, file date {sdate(TIMER["fec"]["last_updated"])}, last report covers through {sdate(str(thr)) if thr else f["through"]}. Individual donors are never listed.</p>{tline("fec")}')
+    if TRJ and not x["sen"]: sec("trips", "Trips", trips_section(x))
     sec("service", "Time", f'<h2>Time in Congress</h2><div class="facts">{"" if x["left"] else f'<div><div class="mid">{x["ends"].year}</div><div class="k">Current term ends</div></div>' if x["sen"] else ""}<div><div class="big">{x["yrs"]:.1f} years</div><div class="k">Served since {x["first"].year}, {rk(PX + "lifetime-salary", x)}</div></div><div><div class="mid">about {usd(round(x["life"], -3))}</div><div class="k">Estimated total salary from Congress</div></div><div><div class="mid">{x["age"]}</div><div class="k">Age, {rk("senate-age" if x["sen"] else "house-age", x)}, oldest first</div></div></div><div class="byear"><label for="byear">Your birth year</label><input id="byear" inputmode="numeric" maxlength="4" autocomplete="off" data-since="{x["first"].year}"><span id="byout" role="status"></span></div><p class="src">Estimate, salary only: benefits, pensions and outside income are not included. Your birth year stays in your browser. {S_LEG} Pay rates: Congressional Research Service report 97-1011.{" Jobs and education: Wikidata, which can be wrong or incomplete." if x["jobs"] or edu else ""}</p>')
     if x["left"]: bio = f'Left office {day(x["left"])} · ' + bio
     chips_ = "".join(f'<a href="{rurl(k)}">{ordn(t[0]) if k.endswith("salary") else "#" + str(t[0])} of {t[1]} {w}</a>' for k, w in ((PX + "total-spending", "spending"), (PX + "missed-votes", "votes missed"), (PX + "lifetime-salary", "seniority")) if (t := RANK[k].get(b)))
@@ -849,6 +851,90 @@ def campaign_hub(board):
     for o in ("raised", "senate-raised"):   # these two lists used to live under /rankings/
         f = OUT / "rankings" / o / "index.html"; f.parent.mkdir(parents=True, exist_ok=True); u = rurl(o)
         f.write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Moved</title><meta name="robots" content="noindex"><link rel="canonical" href="{URL}{u}"><meta http-equiv="refresh" content="0;url={u}"></head><body><p>This page moved to <a href="{u}">{u}</a>.</p><p>Not affiliated with the U.S. House, the U.S. Senate, the FEC or USAspending.gov.</p></body></html>')
+# ---------- privately paid trips (plan v30): House Clerk Gift Travel Filings, read by scripts/trips.py. Costs are on the official forms and are not read.
+TRJ = J(BLD / "trips.json"); TRIPS = TRJ["trips"] if TRJ else []
+TR_LABEL = "Trips paid by outside groups (private money, not taxpayer money)"
+TR_CTX = "A sponsored trip is allowed under House rules and does not mean wrongdoing."
+TR_RULE = "House members and staff must get written approval from the House Committee on Ethics before a privately paid trip, and must file a report with the Clerk after it. No taxpayer money pays for these trips. They are separate from office spending and from campaign money."
+TR_FORM = "https://disclosures-clerk.house.gov/gtimages/MT/{}/{}.pdf"
+TC0, TC1 = f"{G.y0(CONGRESS)}-01-03", f"{G.y0(CONGRESS) + 2}-01-03"; tnow = lambda t: TC0 <= t["d0"] < TC1   # this Congress, by the day the trip began
+TSPAN = f"{TRJ['years'][0]} to {TRJ['years'][1]}" if TRJ else ""
+S_TRIP = f"Source: Office of the Clerk, U.S. House, Gift Travel Filings, yearly files {TSPAN}, file date {sdate(TRJ['updated'])}." if TRJ else ""
+TWHEN = f'"{THIS[0].upper()}{THIS[1:]}" means trips that began on or after January 3, {G.y0(CONGRESS)}' + ("" if N == CONGRESS else f" and before January 3, {G.y0(CONGRESS) + 2}")
+TOWN, TSTAFF, TSP = defaultdict(list), defaultdict(list), defaultdict(list)
+for t_ in TRIPS:
+    (TOWN if t_["t"] == "m" else TSTAFF)[t_["b"]].append(t_)
+    if t_["sk"]: TSP[t_["sk"]].append(t_)
+TSLUG = {}
+for k_ in sorted(TSP, key=lambda k: (-len(TSP[k]), k)):
+    if len(TSP[k_]) >= 5:
+        s_ = slug(TSP[k_][0]["sp"])[:70].strip("-") or "sponsor"
+        while s_ in TSLUG.values(): s_ += "-2"
+        TSLUG[k_] = s_
+def tdates(t):
+    if not t["d0"]: return "Date on the form"
+    a = D(t["d0"]); b = D(t["d1"]) if t["d1"] else a
+    if b <= a: return f"{a:%b} {a.day}, {a.year}"
+    if (a.year, a.month) == (b.year, b.month): return f"{a:%b} {a.day}–{b.day}, {a.year}"
+    return f"{a:%b} {a.day}{'' if a.year == b.year else f', {a.year}'} – {b:%b} {b.day}, {b.year}"
+tsp = lambda t: (f'<a href="/trips/sponsor/{TSLUG[t["sk"]]}/">{e(t["sp"])}</a>' if t["sk"] in TSLUG else e(t["sp"])) if t["sp"] else "Named on the official form"
+def tform(t):
+    L = t["docs"]; u = lambda d: TR_FORM.format(d[1], d[0])
+    return f'<a href="{u(L[-1])}">Cost on the official form (PDF)</a>' + (" · amended, " + ", ".join(f'<a href="{u(d)}">earlier filing</a>' for d in L[:-1]) if len(L) > 1 else "")
+tbar = lambda n, a, top: f'<div class="bar"><span>{n}</span><span class="track"><span class="fill" style="width:{max(1, min(100, 100 * a / top)):.1f}%"></span></span><span></span><span>{a:,}</span></div>'
+tfact = lambda v, k, c="mid": f'<div><div class="{c}">{v}</div><div class="k">{k}</div></div>'
+def trips_section(x):
+    """Member page: the member's own trips with a link to each official form; staff trips from the office as a count only."""
+    own, stf = TOWN.get(x["b"], []), TSTAFF.get(x["b"], []); own = sorted(own, key=lambda t: t["d0"] or str(t["y"]), reverse=True)
+    h = f'<h2>{TR_LABEL}</h2><div class="facts">' + tfact(sum(map(tnow, own)), f"Trips this member took {THIS}", "big") + tfact(len(own), f"This member's trips in the Clerk's files, {TSPAN}") + tfact(sum(map(tnow, stf)), f"Trips by this office's staff {THIS}. Count only") + tfact(len(stf), f"Staff trips in the Clerk's files, {TSPAN}") + "</div>"
+    if own: h += '<div class="trt">' + table("<th>Dates</th><th>Destination</th><th>Paid by</th><th>Cost and details</th>", [f'<tr><td class="nw">{tdates(t)}</td><td>{e(t["dest"]) or "On the official form"}</td><td>{tsp(t)}</td><td>{tform(t)}</td></tr>' for t in own], sort=False) + "</div>"
+    else: h += f"<p>No filing in the Clerk's files ({TSPAN}) reports a privately paid trip by this member.</p>"
+    return h + f'<p>{TR_CTX} {TR_RULE}</p><p>The cost of each trip (transportation, lodging, meals and other costs) is on the official form. We do not show a cost total, because we do not read the forms yet. <a href="/trips/">All privately paid trips: House</a></p><p class="src">{S_TRIP} {TWHEN}. Staff names are never shown.</p>{tline("trips")}'
+def trips_pages():
+    """/trips/, /trips/members/, /trips/sponsors/ and one page for each sponsor with 5 or more trips."""
+    ALLX = {x["b"]: x for x in M + SENS + FORMER}; NOW = [t for t in TRIPS if tnow(t)]
+    who = lambda b: f'<span class="cellm">{face(ALLX[b])}{link(ALLX[b])}</span>' if b in ALLX else (e(TRJ["names"][b]) + " (former member)" if b else "Office not matched to a member")
+    src = f'<p class="src">{S_TRIP} {TWHEN}. Staff names are never shown.</p>{tline("trips")}'
+    ctx = f'<p class="note">{TR_CTX} {TR_RULE}</p>'
+    crumb = '<p class="crumb"><a href="/rankings/">Rankings</a> · <a href="/trips/">Privately paid trips</a></p>'
+    val = {x["b"]: sum(map(tnow, TOWN.get(x["b"], []))) for x in M}; rows = sorted(((x, val[x["b"]]) for x in M), key=lambda r: (-r[1], r[0]["last"])); pos = {}; last = None
+    for i, (x, v) in enumerate(rows, 1):
+        if v != last: at = i; last = v
+        pos[x["b"]] = at
+    sn = lambda b: sum(map(tnow, TSTAFF.get(b, [])))
+    # /trips/members/
+    trow = lambda x, v: f'<tr><td class="n" style="text-align:left">{pos[x["b"]]}</td>{mcell(x)}{cell(v, str)}{cell(sn(x["b"]), str)}{cell(len(TOWN.get(x["b"], [])), str)}{cell(len(TSTAFF.get(x["b"], [])), str)}</tr>'
+    page("/trips/members/", "House members' privately paid trips: every member listed | MemberSpending", f"How many privately paid trips each House member reported {THIS}, from the House Clerk's Gift Travel Filings. Private money, not taxpayer money.",
+         f'{crumb}<h1>House members\' privately paid trips</h1><p class="lede">{TR_LABEL}. Trips each House member reported taking {THIS}, with the number of staff trips from the same office. {TR_CTX}</p>{ctx}<div class="facts">{tfact(sum(v > 0 for v in val.values()), f"of {len(M)} House members reported a trip of their own {THIS}")}{tfact(f"{st.median(val.values()):g}", "Median trips by the member")}{tfact(sum(val.values()), f"Trips by serving members {THIS}")}</div><div class="two"><section class="card"><h2>Most trips by the member</h2>{leader(rows[:10], str, pos, max(1, rows[0][1]))}</section><section class="card"><h2>Most staff trips from one office</h2>{leader(sorted(((x, sn(x["b"])) for x in M), key=lambda r: (-r[1], r[0]["last"]))[:10], str, None, max([1] + [sn(x["b"]) for x in M]))}<p class="k">Staff trips are counted for the office. Staff names are never shown.</p></section></div><section class="card"><h2>Full list: House</h2><div class="filter"><label class="k" for="f">Filter by name, party or state</label><input id="f" data-for="t" type="search"></div>{table("<th class=n style=text-align:left>Rank</th>" + MH + f"<th class=n>Member's trips, {THIS}</th><th class=n>Staff trips, {THIS}</th><th class=n>Member's trips, {TSPAN}</th><th class=n>Staff trips, {TSPAN}</th>", [trow(x, v) for x, v in rows], "t")}<p>Members with the same number share a rank. A member\'s own page lists each trip with its official form.</p>{src}</section>')
+    # sponsors
+    S_ = sorted(TSLUG, key=lambda k: (-sum(map(tnow, TSP[k])), -len(TSP[k]), k)); sname = lambda k: TSP[k][0]["sp"]
+    srow = lambda k: f'<tr><td><a href="/trips/sponsor/{TSLUG[k]}/">{e(sname(k))}</a></td>{cell(sum(map(tnow, TSP[k])), str)}{cell(sum(tnow(t) and t["t"] == "m" for t in TSP[k]), str)}{cell(sum(tnow(t) and t["t"] == "s" for t in TSP[k]), str)}{cell(len(TSP[k]), str)}</tr>'
+    shead = f"<th>Sponsor, as filed</th><th class=n>Trips, {THIS}</th><th class=n>By members</th><th class=n>By staff</th><th class=n>Trips, {TSPAN}</th>"
+    snote = '<p class="k">Names are shown as filed. Spellings of one group are joined only when they differ by capital letters, punctuation, "The" or "Inc."; other spellings stay apart. A filing that names several groups together is one entry.</p>'
+    page("/trips/sponsors/", "Sponsors of privately paid House trips | MemberSpending", f"Organizations that paid for trips by House members and staff, with trip counts, from the House Clerk's Gift Travel Filings {TSPAN}.",
+         f'{crumb}<h1>Sponsors of privately paid House trips</h1><p class="lede">{TR_LABEL}. Every organization named as the sponsor of 5 or more trips by House members or staff in the Clerk\'s files, {TSPAN}. {TR_CTX}</p>{ctx}<section class="card"><h2>{len(S_)} sponsors with 5 or more trips: House</h2><div class="filter"><label class="k" for="f">Filter by name</label><input id="f" data-for="t" type="search"></div>{table(shead, [srow(k) for k in S_], "t")}{snote}{src}</section>')
+    for k in S_:
+        L = TSP[k]; n = sname(k); own = sorted((t for t in L if t["t"] == "m"), key=lambda t: t["d0"] or str(t["y"]), reverse=True)
+        dc = Counter(t["dest"] for t in L if t["dest"]).most_common(8); yc = Counter((t["d0"] or str(t["y"]))[:4] for t in L)
+        off = defaultdict(lambda: [0, 0])
+        for t in L: off[t["b"]][t["t"] == "s"] += 1
+        orow = [f'<tr><td>{who(b)}</td>{cell(a, str)}{cell(s2, str)}{cell(a + s2, str)}</tr>' for b, (a, s2) in sorted(off.items(), key=lambda kv: (-sum(kv[1]), TRJ["names"].get(kv[0], "~")))]
+        body = f'{crumb[:-4]} · <a href="/trips/sponsors/">Sponsors</a></p><h1>{e(n)}: House trips it paid for</h1><p class="lede">{TR_LABEL}. Trips by House members and staff that name this organization as the sponsor, in the Clerk\'s files, {TSPAN}. The name is shown as filed. {TR_CTX}</p>{ctx}<div class="facts">{tfact(len(L), f"Trips, {TSPAN}", "big")}{tfact(sum(map(tnow, L)), f"Trips {THIS}")}{tfact(len(own), "Trips by members themselves")}{tfact(len(L) - len(own), "Trips by staff. Count only")}{tfact(len(off), "House offices")}</div>'
+        body += f'<div class="two"><section class="card"><h2>Where the trips went</h2><div class="bars">{"".join(tbar(e(d), c, dc[0][1]) for d, c in dc)}</div><p class="k">Destinations as filed.</p></section><section class="card"><h2>Trips by year</h2><div class="bars">{"".join(tbar(y, yc[y], max(yc.values())) for y in sorted(yc))}</div><p class="k">By the year the trip began. {TRJ["years"][1]} runs through the file date.</p></section></div>' if dc else ""
+        body += f'<section class="card"><h2>House offices on these trips</h2>{table("<th>Office of</th><th class=n>Trips by the member</th><th class=n>Trips by staff</th><th class=n>All</th>", orow)}<p class="k">Staff trips are counted for the office. Staff names are never shown.</p></section>'
+        if own: body += f'<section class="card trt"><h2>Trips by House members</h2>{table("<th>Dates</th><th>Member</th><th>Destination</th><th>Cost and details</th>", [f"<tr><td class=nw data-v={t['d0'].replace('-', '') or 0}>{tdates(t)}</td><td>{who(t['b'])}</td><td>{e(t['dest']) or 'On the official form'}</td><td>{tform(t)}</td></tr>" for t in own], sort=False)}</section>'
+        page(f"/trips/sponsor/{TSLUG[k]}/", f"{n}: House trips it paid for | MemberSpending"[:110], f"Trips by House members and staff paid for by {n}, from the House Clerk's Gift Travel Filings {TSPAN}. Private money, not taxpayer money."[:200], body + src)
+    # /trips/
+    dn = Counter(t["dest"] for t in NOW if t["dest"]).most_common(20); mn = Counter(t["d0"][:7] for t in NOW); months = sorted(mn)
+    nown = sum(t["t"] == "m" for t in NOW)
+    page("/trips/", "Privately paid trips by House members and staff | MemberSpending", f"Trips paid for by outside groups and reported to the House Clerk: by member, sponsor, destination and month. Private money, not taxpayer money.",
+         f'''<p class="crumb"><a href="/rankings/">Rankings</a></p><h1>Privately paid trips: House</h1><p class="lede">{TR_LABEL}. When an outside group pays for a trip by a House member or a staff member, the traveler must report it to the Clerk of the House. These are those reports. {TR_CTX}</p>{ctx}<div class="facts">{tfact(f"{len(NOW):,}", f"Trips {THIS}", "big")}{tfact(f"{nown:,}", "By members themselves")}{tfact(f"{len(NOW) - nown:,}", "By staff. Count only")}{tfact(f"{len({t['sk'] for t in NOW if t['sk']}):,}", "Sponsors named")}{tfact(f"{len(TRIPS):,}", f"Trips in the Clerk's files, {TSPAN}")}</div>{src}
+<nav class="chips tabs" aria-label="Trips sections"><a href="#members">Members</a><a href="#sponsors">Sponsors</a><a href="#destinations">Destinations</a><a href="#by-month">By month</a><a href="#about">What is counted</a></nav>
+<section class="card" id="members"><h2>House members with the most trips of their own, {THIS}</h2>{leader(rows[:10], str, pos, max(1, rows[0][1]))}<p class="more"><a href="/trips/members/">See all {len(M)} House members →</a></p>{src}</section>
+<section class="card" id="sponsors"><h2>Sponsors of the most House trips, {THIS}</h2>{table(shead, [srow(k) for k in S_[:15]], sort=False)}<p class="more"><a href="/trips/sponsors/">See all {len(S_)} sponsors →</a></p>{snote}{src}</section>
+<section class="card" id="destinations"><h2>Where House trips went, {THIS}</h2><div class="bars">{"".join(tbar(e(d), c, dn[0][1]) for d, c in dn)}</div><p class="k">The 20 destinations named most often, as filed. A trip with several stops is listed under all of them together. The files give place names only, so there is no map.</p>{src}</section>
+<section class="card" id="by-month"><h2>House trips by month, {THIS}</h2><div class="bars">{"".join(tbar(f"{D(m + '-01'):%b %Y}", mn[m], max(mn.values())) for m in months)}</div><p class="k">By the month the trip began. Reports arrive after the trip, so the newest months can still grow.</p>{src}</section>
+<section class="card" id="about"><h2>What is counted</h2><ul class="srcs"><li><b>A trip</b> is one report to the Clerk by one traveler. When a report is amended, the newer filing replaces the older one and the trip is counted once. Two reports by the same traveler with the same start and end dates count as one trip.</li><li><b>Trips by members</b> are reports the member filed for their own travel. Each one is listed on the member's page with a link to the official form.</li><li><b>Trips by staff</b> are counted for the office the report names. Staff names are never shown, and staff forms are not linked.</li><li><b>Cost</b> is on each official form (transportation, lodging, meals and other costs). We do not read the forms yet, so no cost totals are shown here. Nothing is estimated.</li><li><b>Sponsors</b> are organizations, named as filed. A sponsor name that is not clearly an organization is not shown.</li><li><b>House only.</b> Senators report privately paid trips to the Secretary of the Senate, and senate.gov does not allow automated downloads, so Senate trips are not here.</li><li><b>Period.</b> The Clerk's yearly files start in {TRJ["years"][0]}; the files for {TRJ["years"][0]} and {TRJ["years"][0] + 1} hold only a few reports. {TRJ["filings"]:,} filings were read.</li></ul><p>{TR_RULE} Office spending, campaign money, federal awards and these trips are four separate things, and nothing here suggests one caused another.</p></section>''')
 def main():
     if OUT.exists(): shutil.rmtree(OUT)
     (OUT / "data/zip").mkdir(parents=True); (OUT / "photos").mkdir()
@@ -969,6 +1055,7 @@ def main():
         note = f'<p class="k">{ties} members are tied at the top. Listed by last name.</p>' if ties > n else ""
         return f'<section class="card"><h3>{ji(key.split("pay:")[-1] if "pay:" in key else key.replace("senate-pay-", "") if key.startswith("senate-pay-") else "")}{e(r["title"])}</h3><p class="k">{r["hi"]}{", annual rate" if mul > 1 else ""}</p>{leader(rows[:n], lambda v: r["fmt"](mul * v), r["pos"], edge, key == "age")}{note}<p class="more"><a href="{rurl(key)}" aria-label="See all: {e(r["title"])}">See all {len(rows)} →</a></p></section>'
     campaign_hub(board)
+    if TRJ: trips_pages()
     by = lambda g: [k for k, r in R.items() if r["group"] == g]
     GROUPS = [("spending", "House spending", by("Office spending") + ["cat:" + c for c in CATS if c != "Staff pay"], f"House offices, {qn(Q)}. The timing of bills can move these numbers a lot. {S_SOD}"),
         ("staff", "House staff", by("Staff"), f"House offices, {qn(Q)}. {S_SOD}"),
@@ -1007,6 +1094,7 @@ def main():
     index = f'<div class="allx" id="allx"><div class="strip"><h2>Every list by name</h2><small aria-live="polite">{len(shown)} lists in {len(GROUPS)} groups</small><div class="stools"><input id="lf" type="search" placeholder="Find a list, like travel" aria-label="Find a list" autocomplete="off" spellcheck="false"><button type="button" data-c="" aria-pressed="true">All</button><button type="button" data-c="H" aria-pressed="false">House</button><button type="button" data-c="S" aria-pressed="false">Senate</button></div></div><div class="lgs">{"".join(lgroup(i, *GI[i], top=i == "spending") for i in ("spending", "staff", "votes", "pay", "senate", "senate-pay", "people", "campaign"))}</div><p class="none" hidden>No list matches that. Try a word like travel, age or votes.</p><button type="button" class="btn moreg" aria-expanded="false">Show all {len(shown)} lists</button></div>'
     if sorted(used) != sorted(shown): raise SystemExit(f"CHECK FAILED: list index is missing or repeating {set(used) ^ set(shown)}")
     LISTS = [[R[k]["title"], rurl(k), f"{CHAMBER(k)} · {len(R[k]['rows'])} ranked", f"{R[k]['hi']} {R[k]['lo']} {g} {more.get(k, '')} ranking list"] for _, g, K, _ in GROUPS for k in K]
+    if TRJ: LISTS.append(["Privately paid trips: House", "/trips/", "Page", "travel sponsors gift travel paid by outside groups destinations"])
     LISTS += [["Campaign money: House and Senate", "/campaign-money/", "Page", "fec donations fundraising pacs cash raised election"], ["House and Senate by state and party", "/rankings/state-and-party/", "Page", "compare"], ["Jobs before Congress", "/before-congress/", "Page", "occupation career work"], ["Former members", "/former/", "Page", "past old left"], ["House votes", "/votes/", "Page", "roll call"], ["Senate votes", "/votes/senate/", "Page", "roll call"], ["All House members", "/members/", "Page", "representatives table"], ["All senators", "/senators/", "Page", "senate table"], ["All states", "/state/", "Page", "map territories"], ["Spending categories", "/category/", "Page", ""]]
     (OUT / "data/lists.json").write_text(json.dumps(LISTS, separators=(",", ":"), ensure_ascii=False))
     page("/rankings/", "Rankings: House staff pay, spending, votes and bills | MemberSpending", "Every House office ranked on staff pay by title, spending, missed votes and bills.", f'<p class="crumb">Leaderboards</p><h1>Top of every list.</h1><p class="lede">Every office, compared the same way. {len(shown)} lists in {len(GROUPS)} groups; open one to see everyone on it.</p>{index}<nav class="chips tabs" aria-label="Groups of lists">{gnav}</nav>{groups(None)}{med_}<p>More ways to compare: <a href="/rankings/state-and-party/">by state and party</a>, <a href="/before-congress/">jobs before Congress</a>.</p>')

@@ -525,3 +525,6 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 
 /* iPhone zooms the whole page when a focused text box has a font under 16px (owner 2026-12-27: pressing search zoomed the screen). Touch screens: every text box is 16px. */
 @media(pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea{font-size:16px!important}}
+
+/* privately paid trips: trip tables keep natural column widths and slide sideways on a phone */
+.trt td{min-width:112px}.trt td:nth-child(3){min-width:210px}.trt td:last-child{white-space:nowrap}
