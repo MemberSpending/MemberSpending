@@ -1,6 +1,9 @@
 data/build/
 data/raw/*
 !data/raw/sod/
+!data/raw/whitehouse/
+data/raw/whitehouse/*
+!data/raw/whitehouse/*.csv
 site/
 __pycache__/
 .DS_Store

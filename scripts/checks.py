@@ -103,6 +103,36 @@ for f, t in P.items():
             m = re.fullmatch(r'<a href="https://www\.fec\.gov/data/committee/(C\d{8})/">(.*?)</a>', row)
             if not m or PACS.get(m.group(1)) != " ".join(html.unescape(m.group(2)).upper().split()): bad.append(f"{r}: campaign tab names something that is not a PAC in the FEC committee file: {row[:60]}"); break
 if ncamp < 500: bad.append(f"only {ncamp} member pages have a campaign tab")
+# White House pay (plan v30): the page exists and is in the sitemap, every card names the report and its as-of date, the timer has its date,
+# and no person from the report is named: the public files have no name column, and only titles from those files are shown
+WHD = ROOT / "data/raw/whitehouse"; wh = P.get(S / "white-house/index.html")
+if wh is None: bad.append("white-house/: missing")
+else:
+    wt = html.unescape(re.sub(r"<[^>]+>", " ", wh)); wm = wh[wh.index("<main"):wh.index("</main>")]
+    if "/white-house/</loc>" not in SM: bad.append("white-house/: not in the sitemap")
+    if 'href="/white-house/"' not in P.get(S / "index.html", ""): bad.append("no link to /white-house/ on the home page")
+    if "not affiliated with the White House" not in wt and "Not affiliated with the White House" not in wt: bad.append("white-house/: no 'not affiliated with the White House' line")
+    if "3 U.S.C. 102" not in wt or "$400,000" not in wt: bad.append("white-house/: the president's salary or its law is missing")
+    for sec in re.findall(r'<section class="card"[^>]*>.*?</section>', wm, re.S):
+        h = re.sub(r"<[^>]+>", "", re.search(r"<h2>(.*?)</h2>", sec, re.S)[1])
+        if h != "What this page is" and not re.search(r'<p class="src">Source: (?:Annual Report to Congress on White House Office Personnel, (?:as of [A-Z][a-z]+ \d{1,2}, 20\d\d|one report for each year)|United States Code, title 3, section 102)', sec): bad.append(f"white-house/: '{h}' has no source line with its date")
+    if 'data-cd="white-house"' not in wh: bad.append("white-house/: no White House report timer")
+    if w := re.search(r"\b(bloated|cronies|crony|overpaid|lavish|perk|taxpayers? foot)\b", wt, re.I): bad.append(f"white-house/: word '{w.group()}'")
+    wtitles = set()
+    for f in sorted(WHD.glob("[0-9][0-9][0-9][0-9].csv")):
+        R_ = list(csv.reader(open(f, encoding="utf8")))
+        if R_[0] != ["status", "salary", "pay_basis", "title"]: bad.append(f"data/raw/whitehouse/{f.name}: columns are {R_[0]}; a name column must never be in this file")
+        wtitles |= {" ".join(r[3].upper().split()) for r in R_[1:]}
+    tb = re.search(r'id="titles".*?<tbody>(.*?)</tbody>', wm, re.S)
+    for c in re.findall(r"<tr><td>(.*?)</td>", tb[1] if tb else "", re.S):
+        if " ".join(html.unescape(c).upper().split()) not in wtitles: bad.append(f"white-house/: the titles table shows something that is not a title in the report file: {c[:50]}")
+    if not tb: bad.append("white-house/: no titles table")
+    for f in (WHD / "private").glob("*_review.csv"):   # on the Mac that parsed the PDFs: the names themselves, in both orders, must be nowhere on the site
+        for r in csv.DictReader(open(f, encoding="utf8")):
+            last, _, first = r["name"].partition(","); k1 = " ".join(r["name"].upper().split()); k2 = " ".join((first.split() or [""])[0:1] + last.split()).upper()
+            if len(k1) > 8 and (k1 in wt.upper() or (len(k2) > 8 and re.search(rf"\b{re.escape(k2)}\b", wt.upper()))): bad.append(f"white-house/: a person from the {f.name[:4]} report is named"); break
+for f in WHD.glob("*"):
+    if f.is_file() and f.suffix == ".csv" and "name" in open(f, encoding="utf8").readline().lower().split(","): bad.append(f"data/raw/whitehouse/{f.name}: has a name column")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")
 MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
 OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}

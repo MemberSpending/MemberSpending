@@ -1,0 +1,11 @@
+year,as_of,rows,printed_total,url,pdf_sha256,read_by
+2017,2017-06-30,377,377,https://trumpwhitehouse.archives.gov/sites/whitehouse.gov/files/docs/disclosures/07012017-report-final.pdf,d80dcc6e7528f02da4f9600720732c004472556f0bb1055a7720c4c3ca839a62,lines
+2018,2018-06-29,374,374,https://trumpwhitehouse.archives.gov/wp-content/uploads/2018/06/07012018-report-final.pdf,d38077d6aa906cdb6cc0cf0dd903e5ce2805ba779b6ffabc2a7113460534e8b3,lines
+2019,2019-06-28,418,418,https://trumpwhitehouse.archives.gov/wp-content/uploads/2019/06/July-1-2019-Report-FINAL.pdf,5663c0165cbdec085bd1e8301b4aea6a03d53cabb241fe61c56b9bf8a538a874,lines
+2020,2020-06-26,412,412,https://trumpwhitehouse.archives.gov/wp-content/uploads/2020/06/July-1-2020-Report-FINAL.pdf,742fa22d12c48558cd7128a7075da05b2f2001a3bdf60eb62a75de15d0c0515c,place
+2021,2021-07-01,560,,https://bidenwhitehouse.archives.gov/wp-content/uploads/2021/07/July-1-2021-Report-Final.pdf,416be14907ff9f60843cf8a226a646abf91639d6a6374013eceb44031c621e84,lines
+2022,2022-07-01,474,474,https://bidenwhitehouse.archives.gov/wp-content/uploads/2022/07/July-1-2022-Report-Final.pdf,2b2069d46acfb7258fc8d5d71d16202090f4f291e87101f27c80b1fc27e1ca7e,lines
+2023,2023-06-30,524,,https://bidenwhitehouse.archives.gov/wp-content/uploads/2023/06/July-1-2023-Report-Final-Version.pdf,529c4117e08b653f7dc62c8007db1dd92956fbce5dacecea2932576ca29d0684,lines
+2024,2024-07-01,564,,https://bidenwhitehouse.archives.gov/wp-content/uploads/2024/07/2024-July-1-Report-to-Congress.pdf,575a02cb87f1ac79788521ef30acf1d273ff1dd52a1a5129b46717afabc29ed3,lines
+2025,2025-07-01,404,,https://www.whitehouse.gov/wp-content/uploads/2025/07/2025-Annual-Report-to-Congress-on-White-House-Staff.pdf,aa09494fd60f13841253ffca04eb0812df5ce8cc2e92039caab88668a741f6c1,lines
+2026,2026-07-01,411,,https://www.whitehouse.gov/wp-content/uploads/2026/07/2026-Annual-Report-to-Congress-on-White-House-Staff.pdf,549c4b93a121dc5ae9905e1584bed9906dff47099013d72eccf46aabad7f2354,lines

@@ -148,6 +148,25 @@ def former_photos():
         except urllib.error.HTTPError as e: return b, e.code
     print("missing photos:", [x for x in pool(one, former()) if x])
 
+def whitehouse():
+    """The yearly White House staff report PDFs listed in data/lookup/whitehouse_reports.csv (official whitehouse.gov and National Archives addresses).
+    Kept once downloaded. After a new one arrives, run scripts/parse_whitehouse.py and review the CSV before publishing."""
+    import csv
+    for r in csv.DictReader(open(RAW.parent / "lookup/whitehouse_reports.csv", encoding="utf8")):
+        save(r["url"], f"whitehouse/pdf/{r['year']}.pdf")
+
+def whitehouse_new():
+    """From July 1: is this year's report linked on whitehouse.gov/disclosures yet? If so, save the PDF for review. Nothing is parsed or published here."""
+    import csv
+    y = datetime.date.today().year; L = RAW.parent / "lookup/whitehouse_reports.csv"
+    if any(r["year"] == str(y) for r in csv.DictReader(open(L, encoding="utf8"))): return print("already listed:", y)
+    page = get("https://www.whitehouse.gov/disclosures/").decode("utf8", "replace")
+    m = re.search(rf'href="(https://www\.whitehouse\.gov/[^"]+\.pdf)"[^>]*>\s*{y} Annual Report to Congress on White House (?:Staff|Office Personnel)', page)
+    if not m: return print("not posted yet:", y)
+    save(m[1], f"whitehouse/pdf/{y}.pdf")
+    with open(L, "a", encoding="utf8") as o: o.write(f"{y},{m[1]}\n")
+    print(f"NEW WHITE HOUSE REPORT {y}: saved for review. Run .venv/bin/python scripts/parse_whitehouse.py, check data/raw/whitehouse/{y}.csv, then publish.")
+
 if __name__ == "__main__":
     for a in sys.argv[1:]:
         globals()[a](); print(a, "ok", flush=True)

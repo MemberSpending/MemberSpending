@@ -1,7 +1,8 @@
 """When each data source is expected to change next. The build writes data/build/schedule.json from this; src/app.js counts down.
 Every date comes from the data files, the update scripts, or data/lookup/schedule_sources.json (dates set by law or by the agency, with their source).
 `python3 scripts/schedule.py sod-due` exits 0 while a House spending report is due or late, so daily.sh checks for it every day then.
-`python3 scripts/schedule.py fec-due` exits 0 on the 5 days after each FEC filing deadline, so daily.sh reloads campaign money on those days too."""
+`python3 scripts/schedule.py fec-due` exits 0 on the 5 days after each FEC filing deadline, so daily.sh reloads campaign money on those days too.
+`python3 scripts/schedule.py wh-due` exits 0 from July 1 until that year's White House staff report is loaded, so daily.sh looks for it then."""
 import datetime as dt, json, os, pathlib, subprocess, sys
 from zoneinfo import ZoneInfo
 ROOT = pathlib.Path(__file__).resolve().parent.parent; BLD, RAW, LK = ROOT / "data/build", ROOT / "data/raw", ROOT / "data/lookup"
@@ -83,8 +84,10 @@ def build(today=None, now=None):
 
     # White House staff salary report: every July 1, by law
     W = src["white-house"]; jul = dt.date(today.year, 7, 1); jul = jul if jul >= today else dt.date(today.year + 1, 7, 1)
-    out.append(dict(id="white-house", label="White House salary report", last_updated=W["last_report"], next_expected=iso(at_et(jul)), is_fixed=True, kind="fixed",
-                    window_text=f"Next White House salary report: {long(jul)}.", lead=f"Next White House salary report: {jul:%b} {jul.day}", after=f"Report due {long(jul)}",
+    have = wh_newest()   # the newest report loaded (data/raw/whitehouse/reports.csv); the hand-kept date is used only without it
+    if have and have.year < today.year and today > dt.date(today.year, 7, 1): jul = dt.date(today.year, 7, 1)   # this year's report is due and not loaded yet: say so, do not jump a year ahead
+    out.append(dict(id="white-house", label="White House salary report", last_updated=iso(have) if have else W["last_report"], next_expected=iso(at_et(jul)), is_fixed=True, kind="fixed",
+                    window_text=f"Next White House salary report: {long(jul)}." if jul >= today else f"Report due {long(jul)}.", lead=f"Next White House salary report: {jul:%b} {jul.day}", after=f"Report due {long(jul)}",
                     note=f"Due every July 1 by law. Source: {W['source']}"))
 
     # New Congress: sworn in at noon on January 3 of odd years (20th Amendment); then the first spending report for new members
@@ -114,6 +117,18 @@ def build(today=None, now=None):
     out.sort(key=when)
     return dict(built=iso(now), today=iso(today), sources=out)
 
+def wh_newest():
+    """As-of date of the newest White House staff report loaded, or None."""
+    p = RAW / "whitehouse/reports.csv"
+    if not p.exists(): return None
+    import csv
+    return max((dt.date.fromisoformat(r["as_of"]) for r in csv.DictReader(open(p, encoding="utf8"))), default=None)
+
+def wh_due(today=None):
+    """True from July 1 until that year's White House staff report is loaded, so daily.sh looks for it each day."""
+    today = today or G.TODAY; have = wh_newest()
+    return today >= dt.date(today.year, 7, 1) and (have is None or have.year < today.year)
+
 def sod_due(today=None):
     """True from the day the next House report's window opens until that report is loaded."""
     today = today or G.TODAY; q = json.loads((BLD / "sod.json").read_text())["quarters"][-1]
@@ -127,4 +142,5 @@ def fec_due(today=None):
 if __name__ == "__main__":
     if sys.argv[1:] == ["sod-due"]: sys.exit(0 if sod_due() else 1)
     if sys.argv[1:] == ["fec-due"]: sys.exit(0 if fec_due() else 1)
+    if sys.argv[1:] == ["wh-due"]: sys.exit(0 if wh_due() else 1)
     print(json.dumps(build(), indent=1))

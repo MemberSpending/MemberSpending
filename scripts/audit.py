@@ -355,6 +355,86 @@ def looks():
             if re.match(rf"{q[:4]} HON\..*\b{nm}\b", r["ORGANIZATION"]) and r.get("PROGRAM") == "OFFICIAL EXPENSES OF MEMBERS" and "TOTAL" not in r.get("DESCRIPTION", ""): s += D(r["YTD AMOUNT"].replace(",", "") or "0")
         say("Widgets page: year-to-date figure added up again from the House summary file", 1, [] if usd(s) == m[2] else [(m[2], usd(s))])
 
+def white_house():
+    """/white-house/: every year's counts, average and median added up again from data/raw/whitehouse/YEAR.csv, the newest year's bands, statuses and titles,
+    the report PDFs read again as plain text where they are on this machine, and the House staff count recounted from the newest House file."""
+    import statistics, datetime, calendar
+    W = RAW / "whitehouse"; f = SITE / "white-house/index.html"
+    if not f.exists(): return say("White House page: built", 0, [("no page",)])
+    t = f.read_text(); cellsof = lambda tr: [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+    Y = {}
+    for c in sorted(W.glob("[0-9][0-9][0-9][0-9].csv")):
+        rows = list(csv.DictReader(open(c, encoding="utf8"))); pay = [D(r["salary"]) for r in rows if r["salary"] not in ("", "0")]
+        Y[c.stem] = dict(rows=rows, n=len(rows), emp=sum(r["status"] == "Employee" for r in rows), det=sum(r["status"] == "Detailee" for r in rows), zero=sum(r["salary"] == "0" for r in rows), avg=sum(pay) / len(pay), med=statistics.median(pay), pay=sorted(pay))
+    comma = lambda n: f"{n:,}"; n = 0; bad = []
+    yt = re.search(r'id="years".*?<tbody>(.*?)</tbody>', t, re.S)[1]
+    for tr in re.findall(r"<tr>(.*?)</tr>", yt, re.S):
+        c = cellsof(tr); y = c[0][:4]; v = Y.get(y); n += 1
+        want = v and [comma(v["n"]), comma(v["emp"]), comma(v["det"]), comma(v["zero"]), usd(v["avg"]), usd(v["med"])]
+        if c[1:7] != want: bad.append((y, c[1:7], want))
+    if n != len(Y): bad.append(("years on the page", n, len(Y)))
+    say("White House: each year's people, employees, detailees, $0 rows, average and median = the report files", n, bad)
+    y = max(Y); v = Y[y]; n = 0; bad = []; txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", t)))
+    for label, k in ((f"{comma(v['n'])} People listed in the report", 1), (f"{usd(v['avg'])} Average pay, {comma(len(v['pay']))} people with a salary", 1), (f"{usd(v['med'])} Median pay", 1), (f"{usd(v['pay'][0])} to {usd(v['pay'][-1])} Lowest and highest", 1)):
+        n += 1
+        if label not in txt: bad.append(label)
+    bars = lambda i: {c[0]: c[-1] for c in ([re.sub(r"<[^>]+>", "", x).strip() for x in re.findall(r"<span[^>]*>((?:(?!<span).)*?)</span>", b, re.S) if "class=\"fill\"" not in x] for b in re.findall(r'<div class="bar">(.*?)</div>', re.search(rf'id="{i}".*?</section>', t, re.S)[0], re.S))}
+    ppl = lambda k: f"{k:,} " + ("person" if k == 1 else "people")
+    B = [(1, 75000, "Under $75,000"), (75000, 100000, "$75,000 to $99,999"), (100000, 125000, "$100,000 to $124,999"), (125000, 150000, "$125,000 to $149,999"), (150000, 175000, "$150,000 to $174,999"), (175000, 10**9, "$175,000 or more")]
+    got = bars("pay-bands"); want = {l: ppl(sum(1 for p_ in v["pay"] if a <= p_ < b)) for a, b, l in B}; want["Listed at $0"] = ppl(v["zero"])
+    held = sum(r["salary"] == "" for r in v["rows"])
+    if held: want["No salary shown"] = ppl(held)
+    n += len(want); bad += [("band", k, got.get(k), w) for k, w in want.items() if got.get(k) != w] + [("extra band", k) for k in got if k not in want]
+    got = bars("status"); want = {"Employees with a salary": ppl(sum(r["status"] == "Employee" and r["salary"] not in ("", "0") for r in v["rows"])), "Detailees with a salary": ppl(sum(r["status"] == "Detailee" and r["salary"] not in ("", "0") for r in v["rows"])), "Listed at $0": ppl(v["zero"])}
+    if held: want["No salary shown"] = ppl(held)
+    n += len(want); bad += [("status", k, got.get(k), w) for k, w in want.items() if got.get(k) != w]
+    by = defaultdict(list)
+    for r in v["rows"]:
+        if r["salary"] not in ("", "0"): by[" ".join(r["title"].upper().split())].append(D(r["salary"]))
+    for tr in re.findall(r"<tr>(.*?)</tr>", re.search(r'id="titles".*?<tbody>(.*?)</tbody>', t, re.S)[1], re.S):
+        c = cellsof(tr); P_ = sorted(by.get(c[0].upper(), [])); n += 1
+        w = [str(len(P_)), usd(P_[0]) if P_ and P_[0] == P_[-1] else f"{usd(P_[0])} to {usd(P_[-1])}" if P_ else None]
+        if c[2:4] != w: bad.append((c[0][:40], c[2:4], w))
+    top20 = sorted(max(x) for x in by.values())[-20:]
+    if n and min(top20) > min(max(by.get(cellsof(tr)[0].upper(), [D(0)])) for tr in re.findall(r"<tr>(.*?)</tr>", re.search(r'id="titles".*?<tbody>(.*?)</tbody>', t, re.S)[1], re.S)): bad.append(("a higher-paid title is missing from the top 20",))
+    say(f"White House {y}: headline numbers, pay bands, statuses and the top titles = the report file", n, bad)
+    pdfs = sorted((W / "pdf").glob("[0-9][0-9][0-9][0-9].pdf")); n = 0; bad = []
+    if pdfs:
+        try: import pypdfium2
+        except ImportError: pdfs = []
+    for f_ in pdfs:   # the PDF as plain text: every dollar amount in it, counted and added, against the file the page is built from
+        d = pypdfium2.PdfDocument(f_); x = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))); v = Y.get(f_.stem); n += 1
+        if not v: bad.append((f_.stem, "no csv")); continue
+        amts = [D(a.replace(",", "")) for a in re.findall(r"\$\s?([\d,]+(?:\.\d\d)?)", x)]; held = sum(r["salary"] == "" for r in v["rows"])
+        st_ = len(re.findall(r"(?<= )(?:EMPLOYEE|DETAILEE|Employee|Detailee)(?= +(?:\$|\*|Per |PER ))", x))
+        if len(amts) != v["n"] - held or sum(amts) != sum(v["pay"]) or (st_ and f_.stem != "2020" and st_ != v["n"]): bad.append((f_.stem, len(amts), v["n"] - held, str(sum(amts)), str(sum(v["pay"])), st_))
+        tot = re.search(r"TOTAL(?: COUNT)?: *(\d+)", x, re.I)
+        if tot and int(tot[1]) != v["n"]: bad.append((f_.stem, "printed total", tot[1], v["n"]))
+    say("White House: number of salaries and their sum in each report PDF = the report files (PDFs are not in git)", n, bad)
+    # House staff count on the page, recounted from the newest House detail file
+    m = re.search(r'<div class="big">([\d,]+)</div><div class="k">House staff paid in ([A-Z][a-z]+ \d{4})', t)
+    if m:
+        f_ = sorted((RAW / "sod").glob("*_detail.csv"))[-1]; q = f_.name[:6]; yy, mm = int(q[:4]), 3 * int(q[5]); a0, a1 = datetime.date(yy, mm, 1), datetime.date(yy, mm, calendar.monthrange(yy, mm)[1])
+        def dd(z):
+            for fm in ("%d-%b-%y", "%m/%d/%Y", "%m/%d/%y"):
+                try: return datetime.datetime.strptime(z, fm).date()
+                except ValueError: pass
+        keep = {}
+        r_ = csv.reader(open(f_, encoding="latin1")); next(r_)
+        for r in r_:
+            if len(r) < 18 or r[7].strip() != "DETAIL" or not r[16].strip().startswith("11"): continue
+            ti = r[15].strip().upper()
+            try: amt = D(r[17].replace(",", "").strip() or "0")
+            except Exception: continue
+            if amt <= 0 or "OTHER COMP" in ti or re.search(r"INTERN\b", ti): continue
+            s0, e0 = dd(r[13].strip()), dd(r[14].strip())
+            if not s0 or not e0 or e0 < a0 or s0 > a1: continue
+            k = (r[0].strip(), r[11].strip())
+            if k not in keep or e0 > keep[k][0]: keep[k] = (e0, ti)
+        people = {(" ".join(re.sub(r"[^A-Z ]", " ", nm.upper()).split()), " ".join(ti.split())) for (_, nm), (_, ti) in keep.items()}
+        mo = datetime.date(yy, mm, 1).strftime("%B %Y")
+        say("White House page: House staff count recounted from the newest House file", 1, [] if (m[1], m[2]) == (f"{len(people):,}", mo) else [(m[1], m[2], f"{len(people):,}", mo)])
+
 def files():
     """Fingerprints. Published House quarters and past reports must never change once saved."""
     M = ROOT / "data/source_fingerprints.json"; old = J(M) if M.exists() else {}
@@ -364,7 +444,7 @@ def files():
 
 def run(n): globals()[n](); return R[:]
 if __name__ == "__main__":
-    P = ["house", "votes", "senate_votes", "bills", "fec", "senate_money", "people", "cards", "looks", "files"]
+    P = ["house", "votes", "senate_votes", "bills", "fec", "senate_money", "people", "cards", "looks", "white_house", "files"]
     with ProcessPoolExecutor(4) as X: out = [r for L in X.map(run, P) for r in L]
     seen = set(); fail = 0
     for w, n, bad in out:
