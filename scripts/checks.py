@@ -28,7 +28,7 @@ for f, t in P.items():
         k = " ".join(line.upper().split())
         if k in staff: bad.append(f"{n}: staff name shown: {k}")
 for f, t in P.items():   # every member and senator page carries its own share card
-    if re.match(r"(member|senator)/[^/]+/index\.html$", str(f.relative_to(S))):
+    if re.match(r"(member|senator)/[^/]+/index\.html$", str(f.relative_to(S))) and 'http-equiv="refresh"' not in t:   # forwarding pages from old addresses have no card
         m = re.search(r'og:image" content="https://memberspending\.com(/cards/member/[^"]+\.jpg)"', t)
         if not m or not (S / m.group(1).lstrip("/")).is_file(): bad.append(f"{f.relative_to(S)}: no share card")
         elif (S / m.group(1).lstrip("/")).stat().st_size > 150_000: bad.append(f"{m.group(1)}: card over 150 KB")

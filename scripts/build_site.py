@@ -37,7 +37,7 @@ def slug(s):
 def usd(x): return ("-" if x < -.5 else "") + f"${abs(x):,.0f}"
 def big(x):
     a = abs(x); s = "-" if x < 0 else ""
-    return f"{s}${a/1e9:.2f} billion" if a >= 1e9 else f"{s}${a/1e6:.1f} million" if a >= 1e6 else usd(x)
+    return f"{s}${a/1e9:.1f} billion" if a >= 1e9 else f"{s}${a/1e6:.1f} million" if a >= 1e6 else usd(x)
 def ordn(n): return f"{n}{'th' if 10 <= n % 100 <= 20 else {1:'st',2:'nd',3:'rd'}.get(n % 10, 'th')}"
 pc = lambda x: f"{x:.1f}%"
 D = dt.date.fromisoformat
@@ -84,9 +84,11 @@ for m in json.loads((RAW / "legislators-current.json").read_text()) + LEFT:
     born = D(m["bio"]["birthday"]); life, yrs = lifetime(m)
     dist = f"{s}-SEN" if sen else f"{s}-{d:02d}"
     x = dict(b=b, m=m, name=name, last=n["last"], state=s, d=d, dist=dist, party=t["party"], start=start, first=D(m["terms"][0]["start"]), born=born,
-        age=TODAY.year - born.year - ((TODAY.month, TODAY.day) < (born.month, born.day)), life=life, yrs=yrs, sen=sen, ends=D(t["end"]), slug=slug(f"{name}-{s}-{'senate' if sen else d if d else 'at-large'}"),
+        age=TODAY.year - born.year - ((TODAY.month, TODAY.day) < (born.month, born.day)), life=life, yrs=yrs, sen=sen, ends=D(t["end"]), slug=slug(f"{name}-{s}-senate" if sen else f"{name}-{s}{d:02d}"),
         seat="Senator" if sen else ("Delegate" if s != "PR" else "Resident Commissioner") if s in DELEG else "Representative",
         where=STATES[s] if s in DELEG or sen else f"{STATES[s]}, {'at-large district' if not d else ordn(d) + ' district'}", sod={} if sen else SOD["members"].get(b, {}), photo=(RAW / f"photos/{b}.jpg").exists())
+    x["code"] = f"{s.lower()}-sen-{slug(n['last'])}" if sen else f"{s.lower()}{d:02d}"   # the card's short proof link, /c/CODE/
+    if m in LEFT: x["code"] += f"-{slug(n['last'])}-former" if not sen else "-former"
     x["url"] = f"/{'senator' if sen else 'member'}/{x['slug']}/"; x["q"] = x["sod"].get(Q); x["full"] = bool(x["q"]) and start <= qstart(Q) + dt.timedelta(3)
     jobs = [j for j in WIKI.get(b, {}).get("job", []) if not re.search("politician|legislator|member of|statesperson|representative|candidate", j, re.I)]
     x["jobs"] = jobs; x["groups"] = sorted({g for j in jobs for p, g in OCC if p.search(j)})
@@ -374,31 +376,50 @@ def record(x):
     """(votes, bills, Congress) from the newest Congress this person served in."""
     if served(x) or not x["left"]: return V.get(x["b"]), BL[x["b"]], CONGRESS
     c = next(c for c in sorted(OLD, reverse=True) if served(x, c)); return OLD[c]["senate" if x["sen"] else "votes"]["members"].get(x["b"]), OLD[c]["bills"]["members"][x["b"]], c
-def cash(v, sign=False):
-    s = ("+" if v > 0 else "−" if v < 0 else "") if sign else ""; v = abs(v)
-    return s + (f"${v/1e6:.2f}M" if v >= 1e6 else f"${v/1e3:.0f}K" if v >= 1e3 else f"${v:,.0f}")
+def cash(v):
+    """Card and big-number money: one decimal for millions, none for thousands ($10.4M, $1.3M, $48K)."""
+    v = round(v)
+    return f"${v/1e6:.1f}M" if v >= 999_500 else f"${v/1e3:.0f}K" if v >= 1e3 else f"${v:,.0f}"
 YAVG = {}
 def share_card(x, f, ytd):
-    """The member's link-preview card (scripts/cards.py). Office numbers compare House to House and Senate to Senate."""
+    """The member's card (scripts/cards.py): labels and numbers only, each with its period. House offices show
+    the plain House average beside their own number; Senate budgets depend on state size, so a senator's card
+    shows that office's own budget instead of an average."""
     import cards
     nums, src = [], []
     if x["sen"]:
-        if x["b"] in {s["b"] for s in SF}:
-            t = x["sh"]["total"]; a = st.mean(s["sh"]["total"] for s in SF)
-            nums += [("office_6mo", cash(t)), ("vs_senate", cash(t - a, True))]; src.append(f"Secretary of the Senate, {hn(H)}")
+        if x["sh"]:
+            nums.append(("office", cash(x["sh"]["total"]), hn(H))); fy = H[:4]
+            if (bd := x["ss"].get("budget", {}).get(fy)) and bd.get("auth"): nums.append(("budget", cash(bd["auth"]), f"Oct {int(fy) - 1}–Sep {fy}"))
+            src.append(f"Data: Secretary of the Senate, {hn(H)}")
     elif ytd and not x["left"]:
-        y = Q[:4]
+        y = Q[:4]; per = f"Jan–{MON[Q[5]][-3:]} {y}"
         if y not in YAVG: YAVG[y] = st.mean(v for m in M if m["start"] <= dt.date(int(y), 1, 3) and (v := SOD["ytd"].get(m["b"])))
-        nums.append(("office_year", cash(ytd)))
-        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("vs_house", cash(ytd - YAVG[y], True)))
-        src.append(f"U.S. House Statement of Disbursements, Jan–{MON[Q[5]][-3:]} {y}")
+        nums.append(("office", cash(ytd), per))
+        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", cash(YAVG[y]), None))
+        src.append(f"Data: U.S. House Statement of Disbursements, {per}")
     elif x["q"] and x["full"]:
-        nums += [("office_q", cash(x["q"]["total"])), ("vs_house", cash(x["q"]["total"] - FMEAN, True))]; src.append(f"U.S. House Statement of Disbursements, {qn(Q)}")
-    if f and f["raised"] > 0: nums.append(("raised", cash(f["raised"]))); src.append(f"FEC, {G.CYCLE - 1}–{G.CYCLE}")
+        nums += [("office", cash(x["q"]["total"]), qn(Q)), ("avg_house", cash(FMEAN), None)]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
+    cy = f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"
+    if f and f["raised"] > 0: nums.append(("raised", cash(f["raised"]), cy)); src.append(f"Federal Election Commission, {cy}")
     p = x["party"][0] if x["party"][0] in "DR" else "I"
-    c = dict(slug=x["slug"], sen=x["sen"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}',
-             url=x["url"], nums=nums, src="Data: " + "; ".join(src) if src else "Data: congress-legislators", year=Q[:4], qn=Q[5])
+    c = dict(slug=x["slug"], sen=x["sen"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, code=x["code"],
+             seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}', nums=nums, src=src or ["Data: congress-legislators"])
     cards.make(c, RAW / f"photos/{x['b']}.jpg" if x["photo"] else None, OUT / f"cards/member/{x['slug']}.jpg")
+    DEFS[x["code"]] = dict(c, b=x["b"])
+    if x["code"] in CARDS and CARDS[x["code"]] is not x: raise SystemExit(f"two members share the card code {x['code']}")
+    CARDS[x["code"]] = x
+CARDS, DEFS = {}, {}
+def proof_pages():
+    """/c/CODE/: the short proof link printed on each card. Carries the card as its link preview and sends
+    people on to the member page."""
+    (BLD / "cards").mkdir(parents=True, exist_ok=True); (BLD / "cards/defs.json").write_text(json.dumps(DEFS, ensure_ascii=False))   # for scripts/cards.py render
+    ini = [x for x in CARDS.values() if not x["photo"] and not x["left"]]
+    print(f"cards: {len(CARDS)}; initials instead of a photo for {len(ini)} serving members (no official portrait in unitedstates/images yet): " + ", ".join(f"{x['name']} {x['dist']}" for x in ini))
+    for code, x in CARDS.items():
+        u = x["url"]; img = f"{URL}/cards/member/{x['slug']}.jpg"; t = e(f"{x['name']} ({x['party'][0]}, {x['dist']}) | MemberSpending.com")
+        f = OUT / "c" / code / "index.html"; f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{t}</title><meta name="robots" content="noindex"><link rel="canonical" href="{URL}{u}"><meta property="og:title" content="{t}"><meta property="og:type" content="website"><meta property="og:url" content="{URL}/c/{code}/"><meta property="og:image" content="{img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{img}"><meta http-equiv="refresh" content="0;url={u}"></head><body><p><a href="{u}">{e(x["name"])} on MemberSpending.com</a></p><p>Not affiliated with the U.S. House, the U.S. Senate, the FEC or USAspending.gov.</p></body></html>')
 def member_page(x):
     b, q = x["b"], x["q"]; v = V.get(b); bl = BL[b]; f = FEC.get(b); P = []; nav = []; PX = "senate-" if x["sen"] else ""; SRC = S_SV if x["sen"] else S_VOTE; LAST = SV["last"] if x["sen"] else VOTES["last"]
     CC, WHEN, SB_ = CONGRESS, THIS, S_SB if x["sen"] else S_BILL; v, bl, CC = record(x)
@@ -462,7 +483,7 @@ def member_page(x):
     boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "")) if tot_ is not None else box("Office", "n/a", "no report yet", "navy")
     if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}') + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}') if v["pl"] else "")
     if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $")
-    boxes += box("Salary so far", f'≈${x["life"]/1e6:.2f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
+    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
     head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
     share_card(x, f, ytd if not x["sen"] and q else None)
     page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.jpg", tint=tc(x))
@@ -627,6 +648,7 @@ def main():
     for x in FORMER:
         if not x["sen"] and x["qq"]: set_q(x["qq"])
         member_page(x); set_q(keep)
+    proof_pages()
     page("/former/", f"Members who left {SINCE} | MemberSpending", f"Members who left the House or Senate {SINCE if N > G.FIRST else f'during the {nth(N)} Congress'}, with their spending, votes and bills.", f'<h1>Former members</h1><p class="lede">{len(FORMER)} members left the House or Senate {SINCE if N > G.FIRST else f"during the {nth(N)} Congress"}. Their records stay here but are not ranked.</p><section class="card">{table(MH + "<th class=n>Left office</th><th class=n>Votes missed</th><th class=n>Bills sponsored</th>", [f"<tr>{mcell(x)}<td class=n data-v={x['left']:%Y%m%d}>{sdate(str(x['left']))}</td>{cell(100*v['missed']/v['held'] if v and v['held'] else None, pc)}{cell(bl['sponsored'], str)}</tr>" for x in FORMER for v, bl, _ in [record(x)]])}<p class="src">{S_LEG}</p></section>')
     for k in R: rank_page(k)
     vote_pages()
