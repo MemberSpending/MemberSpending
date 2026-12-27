@@ -446,6 +446,34 @@
     main.addEventListener('toggle', function (e) { set(e.target, function (n) { M.open[where(n)] = n.open; note(mem, M); }); }, true);
     main.addEventListener('scroll', function (e) { var n = e.target; if (n === document || !n.closest) return; set(n, function () { clearTimeout(n._r); n._r = setTimeout(function () { if (!main.contains(n)) return; M.roll[where(n)] = n.scrollLeft; note(mem, M); }, 200); }); }, true);
   }
+  // Data drop timers (scripts/schedule.py writes the dates into the page). Without this script the page keeps its build-day text.
+  // Under a day the digits tick each second; with reduced motion the text is plain ("in about 3 hours"). Never a zero or negative count:
+  // a passed date switches to its own words ("Checking every day now", "Running late, checking daily").
+  var cds = all('.tmr[data-cd]');
+  if (cds.length) {
+    var still = matchMedia('(prefers-reduced-motion: reduce)').matches, DAY = 864e5, two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var left = function (ms) {
+      if (ms >= DAY) { var d = Math.round(ms / DAY); return 'in ' + d + ' day' + (d === 1 ? '' : 's'); }
+      if (still) { var h = Math.round(ms / 36e5); return h >= 1 ? 'in about ' + h + ' hour' + (h === 1 ? '' : 's') : 'in under an hour'; }
+      var s = Math.max(1, Math.ceil(ms / 1e3)), H = Math.floor(s / 3600), M = Math.floor(s % 3600 / 60);
+      return 'in ' + (H ? H + 'h ' + two(M) + 'm ' + two(s % 60) : M ? M + 'm ' + two(s % 60) : s) + 's';
+    };
+    var tick = function () {
+      var now = Date.now(), fast = false;
+      cds.forEach(function (c) {
+        var d = c.dataset, at = Date.parse(d.at), t, n = '';
+        if (d.k === 'daily') { while (at <= now) at += DAY; t = d.lead; n = left(at - now); }
+        else if (d.news && now < Date.parse(d.news)) t = d.nt;
+        else if (now >= at) t = d.k === 'window' ? (now <= Date.parse(d.end) ? d.open : d.late) : d.after || d.lead;
+        else { t = d.lead; n = left(at - now); }
+        if (n && at - now < DAY) fast = true;
+        if (c._t === t + n) return; c._t = t + n; c.textContent = t;
+        if (n) { var b = document.createElement('b'); b.className = 'cdn'; b.textContent = n; c.append(' ', b); }
+      });
+      setTimeout(tick, fast && !still ? 1000 - Date.now() % 1000 : 6e4);
+    };
+    tick();
+  }
   // The card drawer (drawer.js): at once where there are numbers to add or an example card, else when the page is idle. Its data loads only when opened.
   var dj = function () { var d = document.createElement('script'); d.src = '/drawer.js?' + VS; document.head.append(d); };
   if ($('[data-add],[data-example]')) dj(); else if (window.requestIdleCallback) requestIdleCallback(dj, { timeout: 3000 }); else setTimeout(dj, 1500);

@@ -5,7 +5,7 @@ old = json.loads(F.read_text()) if F.exists() else {}; now = dt.datetime.now(dt.
 if sys.argv[1:] == ["heartbeat"]:
     age = now - dt.datetime.fromisoformat(old["checked"].replace("Z", "+00:00")); print("last run", age, "ago"); sys.exit(age.days >= 3)
 h = hashlib.sha256()
-for f in sorted((R / "data/build").glob("*.json")) + [R / f"data/raw/{n}.json" for n in ("awards", "agencies", "wikidata", "legislators-current")]:
+for f in sorted(p for p in (R / "data/build").glob("*.json") if p.name != "schedule.json") + [R / f"data/raw/{n}.json" for n in ("awards", "agencies", "wikidata", "legislators-current")]:
     d = json.loads(f.read_text()); d.pop("updated", None) if isinstance(d, dict) else None   # a new file date alone is not new data
     h.update(json.dumps(d, sort_keys=True).encode())
 new = h.hexdigest() != old.get("data")
