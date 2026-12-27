@@ -1,6 +1,7 @@
 """When each data source is expected to change next. The build writes data/build/schedule.json from this; src/app.js counts down.
 Every date comes from the data files, the update scripts, or data/lookup/schedule_sources.json (dates set by law or by the agency, with their source).
-`python3 scripts/schedule.py sod-due` exits 0 while a House spending report is due or late, so daily.sh checks for it every day then."""
+`python3 scripts/schedule.py sod-due` exits 0 while a House spending report is due or late, so daily.sh checks for it every day then.
+`python3 scripts/schedule.py fec-due` exits 0 on the 5 days after each FEC filing deadline, so daily.sh reloads campaign money on those days too."""
 import datetime as dt, json, os, pathlib, subprocess, sys
 from zoneinfo import ZoneInfo
 ROOT = pathlib.Path(__file__).resolve().parent.parent; BLD, RAW, LK = ROOT / "data/build", ROOT / "data/raw", ROOT / "data/lookup"
@@ -9,6 +10,7 @@ ET = ZoneInfo("America/New_York")
 RUN_AT, PUBLISH_MIN = (7, 30), 15   # launchd starts scripts/daily.sh at 7:30 a.m. Mac time; a run with new data is online about 15 minutes later
 LATE_DAYS = 60                      # the House publishes each quarter "within 60 days" of its end
 NEWS_DAYS = 14                      # after an FEC deadline, "New filings coming in" for two weeks
+FEC_DAYS = 5                        # campaign money is reloaded every day for this many days after an FEC filing deadline
 MON = {1: "Jan–Mar", 2: "Apr–Jun", 3: "Jul–Sep", 4: "Oct–Dec"}
 
 def mac_zone():
@@ -74,7 +76,7 @@ def build(today=None, now=None):
     fd = file_date(RAW / f"fec/weball{G.CYCLE % 100}.zip")
     item = dict(id="fec", label="Campaign money", last_updated=iso(fd) if fd else None, next_expected=iso(at_et(nxt, 23, 59)), is_fixed=True, kind="fixed",
                 window_text=f"Next campaign filing deadline: {long(nxt)}.", lead=f"Next campaign filing deadline: {nxt:%b} {nxt.day}", after="New filings coming in",
-                note=f"Set by the FEC for House and Senate campaign committees. Campaign money is reloaded from FEC files every Monday. Source: {F['source']}")
+                note=f"Set by the FEC for House and Senate campaign committees. Campaign money is reloaded from FEC files every Monday, and every day for {FEC_DAYS} days after each filing deadline. Source: {F['source']}")
     if thr: item["covers"] = "reports through " + long(dt.datetime.strptime(thr[-1], "%m/%d/%Y").date())
     if prev and today < prev + dt.timedelta(NEWS_DAYS): item.update(news_until=iso(at_et(prev + dt.timedelta(NEWS_DAYS))), window_text=f"New filings coming in after the {long(prev)} deadline.")
     out.append(item)
@@ -117,6 +119,12 @@ def sod_due(today=None):
     today = today or G.TODAY; q = json.loads((BLD / "sod.json").read_text())["quarters"][-1]
     return today >= window(*quarter_after(q))[0]
 
+def fec_due(today=None):
+    """True on the FEC_DAYS days after each FEC filing deadline, when most new reports arrive."""
+    today = today or G.TODAY; dl = json.loads((LK / "schedule_sources.json").read_text())["fec"]["deadlines"]
+    return any(0 < (today - dt.date.fromisoformat(d)).days <= FEC_DAYS for d in dl)
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["sod-due"]: sys.exit(0 if sod_due() else 1)
+    if sys.argv[1:] == ["fec-due"]: sys.exit(0 if fec_due() else 1)
     print(json.dumps(build(), indent=1))

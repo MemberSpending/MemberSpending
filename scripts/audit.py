@@ -174,6 +174,45 @@ def fec():
         if F[b]["id"] not in P[b]["id"].get("fec", []) : name.append((b, r[1]))
         if abs(D(r[5]) - v[RAISED]) > D(".5") or any(big(D(r[i] or 0)) not in t for i in (5, 7, 10)): bad.append((b, r[1], r[5], v[RAISED]))
     say("Campaign money: raised, spent and cash on each page = the FEC file", n, bad); say("Campaign money: the candidate ID belongs to that member", n, name)
+    # the campaign tab and the /campaign-money/ lists, recounted from the raw files
+    debt = [(b, W[F[b]["id"]][16]) for b, v in A.items() if v[RAISED] is not None and big(D(W[F[b]["id"]][16] or 0)) not in text(b)]
+    say("Campaign money: debts on each page = the FEC file", n, debt)
+    mine = lambda b: [i for i in P[b]["id"].get("fec", []) if i in W and [W[i][k] for k in (5, 7, 10)] == [W[F[b]["id"]][k] for k in (5, 7, 10)]]   # one campaign filed under two IDs
+    small = {}; cs = RAW / f"fec/committee_summary_20{CY}.csv"
+    if cs.exists():
+        U = {}
+        for r in csv.DictReader(open(cs, encoding="latin1")): U.setdefault(r["CMTE_ID"], (D(r["INDV_ITEM_CONTB"] or 0), D(r["INDV_UNITEM_CONTB"] or 0)))
+        z2 = zipfile.ZipFile(RAW / f"fec/ccl{CY}.zip"); link = defaultdict(set)
+        for l in io.TextIOWrapper(z2.open(z2.namelist()[0]), "latin1"):
+            r = l.rstrip("\n").split("|")
+            if r[5] in ("P", "A"): link[r[0]].add(r[3])
+        for b in A:
+            if b not in F: continue
+            L = [U[c] for c in {c for i in mine(b) for c in link[i]} if c in U]
+            if L and abs(sum(a + u for a, u in L) - D(W[F[b]["id"]][17] or 0)) <= 1: small[b] = sum(u for _, u in L)
+    idx = {u: b for b, u in PAGE.items()}; calc = {"cash": lambda b, r: D(r[10] or 0), "pac-share": lambda b, r: 100 * D(r[25] or 0) / D(r[5]), "own-money": lambda b, r: D(r[11] or 0) + D(r[12] or 0), "raised": lambda b, r: D(r[5]),
+        "small-donor-share": lambda b, r: 100 * small[b] / D(r[5]) if b in small else None}
+    for px in ("", "senate-"):
+        for k, f in calc.items():
+            pg = SITE / "campaign-money" / (px + k) / "index.html"; bad = []; m = 0
+            if not pg.exists(): say(f"Campaign money list {px + k}: recounted from the FEC files", 0, []); continue
+            for row in re.findall(r"<tr><td.*?</tr>", pg.read_text().split("id=t>")[1].split("</table>")[0], re.S):
+                b = idx[re.search(r'href="(/(?:member|senator)/[^"]+)"', row)[1]]; got = D(re.findall(r'data-v="([^"]+)"', row)[0]); want = f(b, W[F[b]["id"]]); m += 1
+                if want is None or abs(got - want) > D(".01"): bad.append((b, str(got), str(want)))
+            say(f"Campaign money list {px + k}: recounted from the FEC files", m, bad)
+    for y in (int("20" + CY) - 2, int("20" + CY) - 4, int("20" + CY) - 6):
+        zp = RAW / f"fec/weball{y % 100}.zip"
+        if not zp.exists(): say(f"Campaign money: {y} cycle on each page = the FEC file", 0, []); continue
+        zz = zipfile.ZipFile(zp); Wy = {}
+        for l in io.TextIOWrapper(zz.open(zz.namelist()[0]), "latin1"): r = l.rstrip("\n").split("|"); Wy[r[0]] = D(r[5] or 0)
+        bad = []; m = 0; short = lambda x: f"${round(x)/1000000:.1f}M" if round(x) >= 999500 else usd(x)   # the bars use the short form for millions
+        for b, v in A.items():
+            if v[RAISED] is None: continue
+            c = [Wy[i] for i in P[b]["id"].get("fec", []) if i in Wy]
+            if c and max(c) > 0:
+                m += 1
+                if f"{y - 1} to {y} {short(max(c))}" not in text(b): bad.append((b, str(max(c))))
+        say(f"Campaign money: {y} cycle on each page = the FEC file", m, bad)
 
 def senate_money():
     X = J(ROOT / "data/lookup/senate_spend.json"); src = set()

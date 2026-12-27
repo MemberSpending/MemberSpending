@@ -514,3 +514,5 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 .drl .tmr{display:flex;flex-direction:column-reverse;gap:3px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 .drl .cdn{font-size:22px;font-weight:800;line-height:1.15}
 .cdn{font-variant-numeric:tabular-nums;white-space:nowrap}.cdl .cdu{white-space:nowrap}.cdl .cdu::before{content:"· "}
+/* /campaign-money/: the five list cards wrap three across instead of four, so names and dollar totals fit */
+.shelf.cm{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
