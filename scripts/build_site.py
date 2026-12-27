@@ -237,7 +237,7 @@ def page(path, title, desc, body, img=None, index=True, tint="", look=""):
     f.write_text(f"""<!DOCTYPE html>
 <html lang="en"{f' data-theme="{look}"' if look else ""}><head>{GA}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{URL}{"/" if look else path}">
-<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{URL}{path}">{f'<meta property="og:image" content="{URL}{img}">' if img else ''}
+<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{URL}{path}">{f'<meta property="og:image" content="{URL}{img}">' if img else ''}{'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">' if img and img.startswith("/cards/") else ''}{f'<meta name="twitter:image" content="{URL}{img}">' if img else ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><script>document.documentElement.className="deal spin";try{{var t=localStorage.getItem("theme");if(/^({"|".join(looks.KEYS)})$/.test(t)){{{'location.replace("/look/"+t+"/"+location.search+location.hash)' if path == "/" else "" if look else 'document.documentElement.dataset.theme=t'}}}}}catch(e){{}}</script><link rel="stylesheet" href="/style.css?v={STAMP}"><link rel="stylesheet" href="/looks.css?v={STAMP}"><script src="/app.js?v={STAMP}" defer></script></head><body>
 {TAPE}<header class="top"><div class="wrap"><a class="logo" href="/"><span>Member<b>Spending</b></span></a><nav id="nav" aria-label="Main">{"".join(f'<a href="{u}"{" aria-current=page" if on == u else ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{MENU[u][0]}"/></svg><span>{n}</span><small>{MENU[u][1]}</small></a>' for u, n in NAV)}</nav><form class="find" id="findform" role="search" action="/"><input id="find" name="q" type="search" placeholder="Name, ZIP or list" aria-label="Search by name, ZIP code or list, such as age or travel" autocomplete="off" spellcheck="false" aria-controls="hits"><button class="fgo">Find</button><ul class="hits" id="hits" aria-live="polite"></ul></form>{THEME}<button type="button" class="ib" id="mfind" aria-label="Search" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button><button type="button" class="ib" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button></div></header>
 <main class="wrap{" " + tint if tint else ""}">{body}</main>
@@ -374,6 +374,31 @@ def record(x):
     """(votes, bills, Congress) from the newest Congress this person served in."""
     if served(x) or not x["left"]: return V.get(x["b"]), BL[x["b"]], CONGRESS
     c = next(c for c in sorted(OLD, reverse=True) if served(x, c)); return OLD[c]["senate" if x["sen"] else "votes"]["members"].get(x["b"]), OLD[c]["bills"]["members"][x["b"]], c
+def cash(v, sign=False):
+    s = ("+" if v > 0 else "−" if v < 0 else "") if sign else ""; v = abs(v)
+    return s + (f"${v/1e6:.2f}M" if v >= 1e6 else f"${v/1e3:.0f}K" if v >= 1e3 else f"${v:,.0f}")
+YAVG = {}
+def share_card(x, f, ytd):
+    """The member's link-preview card (scripts/cards.py). Office numbers compare House to House and Senate to Senate."""
+    import cards
+    nums, src = [], []
+    if x["sen"]:
+        if x["b"] in {s["b"] for s in SF}:
+            t = x["sh"]["total"]; a = st.mean(s["sh"]["total"] for s in SF)
+            nums += [("office_6mo", cash(t)), ("vs_senate", cash(t - a, True))]; src.append(f"Secretary of the Senate, {hn(H)}")
+    elif ytd and not x["left"]:
+        y = Q[:4]
+        if y not in YAVG: YAVG[y] = st.mean(v for m in M if m["start"] <= dt.date(int(y), 1, 3) and (v := SOD["ytd"].get(m["b"])))
+        nums.append(("office_year", cash(ytd)))
+        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("vs_house", cash(ytd - YAVG[y], True)))
+        src.append(f"U.S. House Statement of Disbursements, Jan–{MON[Q[5]][-3:]} {y}")
+    elif x["q"] and x["full"]:
+        nums += [("office_q", cash(x["q"]["total"])), ("vs_house", cash(x["q"]["total"] - FMEAN, True))]; src.append(f"U.S. House Statement of Disbursements, {qn(Q)}")
+    if f and f["raised"] > 0: nums.append(("raised", cash(f["raised"]))); src.append(f"FEC, {G.CYCLE - 1}–{G.CYCLE}")
+    p = x["party"][0] if x["party"][0] in "DR" else "I"
+    c = dict(slug=x["slug"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}',
+             url=x["url"], nums=nums, src="Data: " + "; ".join(src) if src else "Data: congress-legislators", year=Q[:4], qn=Q[5])
+    cards.make(c, RAW / f"photos/{x['b']}.jpg" if x["photo"] else None, OUT / f"cards/member/{x['slug']}.png")
 def member_page(x):
     b, q = x["b"], x["q"]; v = V.get(b); bl = BL[b]; f = FEC.get(b); P = []; nav = []; PX = "senate-" if x["sen"] else ""; SRC = S_SV if x["sen"] else S_VOTE; LAST = SV["last"] if x["sen"] else VOTES["last"]
     CC, WHEN, SB_ = CONGRESS, THIS, S_SB if x["sen"] else S_BILL; v, bl, CC = record(x)
@@ -439,7 +464,8 @@ def member_page(x):
     if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $")
     boxes += box("Salary so far", f'≈${x["life"]/1e6:.2f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
     head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
-    page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/photos/{b}.jpg" if x["photo"] else None, tint=tc(x))
+    share_card(x, f, ytd if not x["sen"] and q else None)
+    page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.png", tint=tc(x))
 
 KIND = {"H R": "house-bill", "S": "senate-bill", "H RES": "house-resolution", "H J RES": "house-joint-resolution", "S J RES": "senate-joint-resolution", "H CON RES": "house-concurrent-resolution", "S CON RES": "senate-concurrent-resolution", "HR": "house-bill", "HRES": "house-resolution", "HJRES": "house-joint-resolution", "SJRES": "senate-joint-resolution", "HCONRES": "house-concurrent-resolution", "SCONRES": "senate-concurrent-resolution", "SRES": "senate-resolution", "S RES": "senate-resolution"}
 for c_, H_, S_ in [(CONGRESS, ROLLS, SV["rolls"])] + [(c, o["rolls"], o["senate"]["rolls"]) for c, o in OLD.items()]:
