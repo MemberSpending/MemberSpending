@@ -380,6 +380,20 @@ def cash(v):
     """Card and big-number money: one decimal for millions, none for thousands ($10.4M, $1.3M, $48K)."""
     v = round(v)
     return f"${v/1e6:.1f}M" if v >= 999_500 else f"${v/1e3:.0f}K" if v >= 1e3 else f"${v:,.0f}"
+def distinct(vals):
+    """Money texts for numbers shown side by side: plain cash() unless two different amounts would print the
+    same ($1.2M and $1.2M); those step up to two decimals ($1.20M, $1.24M), then whole thousands ($1,203K),
+    then dollars, until they differ. Never shows two different numbers as the same value."""
+    steps = [cash, lambda v: f"${v/1e6:.2f}M" if v >= 999_500 else f"${v/1e3:.1f}K", lambda v: f"${v/1e3:,.0f}K", lambda v: f"${v:,.0f}"]
+    lvl = [0] * len(vals)
+    while True:
+        t = [steps[l](v) for l, v in zip(lvl, vals)]
+        clash = {i for i in range(len(vals)) for j in range(len(vals)) if i != j and t[i] == t[j] and round(vals[i]) != round(vals[j])}
+        if not clash or all(lvl[i] == len(steps) - 1 for i in clash): return t
+        lv = max(lvl[i] for i in clash) + 1; unit = {t[i][-1] for i in clash}
+        for i in range(len(vals)):   # same precision for every number of the same unit on the card ($1.28M beside $1.25M, not $1.2M)
+            if i in clash: lvl[i] = min(max(lvl[i], lv), len(steps) - 1)
+            elif t[i][-1] in unit: lvl[i] = max(lvl[i], min(lv, 1))   # neighbours match only up to two decimals
 YAVG = {}
 def share_card(x, f, ytd):
     """The member's card (scripts/cards.py): labels and numbers only, each with its period. House offices show
@@ -389,19 +403,20 @@ def share_card(x, f, ytd):
     nums, src = [], []
     if x["sen"]:
         if x["sh"]:
-            nums.append(("office", cash(x["sh"]["total"]), hn(H))); fy = H[:4]
-            if (bd := x["ss"].get("budget", {}).get(fy)) and bd.get("auth"): nums.append(("budget", cash(bd["auth"]), f"Oct {int(fy) - 1}–Sep {fy}"))
+            nums.append(("office", x["sh"]["total"], hn(H))); fy = H[:4]
+            if (bd := x["ss"].get("budget", {}).get(fy)) and bd.get("auth"): nums.append(("budget", bd["auth"], f"Oct {int(fy) - 1}–Sep {fy}"))
             src.append(f"Data: Secretary of the Senate, {hn(H)}")
     elif ytd and not x["left"]:
         y = Q[:4]; per = f"Jan–{MON[Q[5]][-3:]} {y}"
         if y not in YAVG: YAVG[y] = st.mean(v for m in M if m["start"] <= dt.date(int(y), 1, 3) and (v := SOD["ytd"].get(m["b"])))
-        nums.append(("office", cash(ytd), per))
-        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", cash(YAVG[y]), None))
+        nums.append(("office", ytd, per))
+        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", YAVG[y], None))
         src.append(f"Data: U.S. House Statement of Disbursements, {per}")
     elif x["q"] and x["full"]:
-        nums += [("office", cash(x["q"]["total"]), qn(Q)), ("avg_house", cash(FMEAN), None)]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
+        nums += [("office", x["q"]["total"], qn(Q)), ("avg_house", FMEAN, None)]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
     cy = f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"
-    if f and f["raised"] > 0: nums.append(("raised", cash(f["raised"]), cy)); src.append(f"Federal Election Commission, {cy}")
+    if f and f["raised"] > 0: nums.append(("raised", f["raised"], cy)); src.append(f"Federal Election Commission, {cy}")
+    nums = [(k, t, a) for (k, _, a), t in zip(nums, distinct([v for _, v, _ in nums]))]
     p = x["party"][0] if x["party"][0] in "DR" else "I"
     c = dict(slug=x["slug"], sen=x["sen"], name=x["name"], ini=x["m"]["name"]["first"][0] + x["last"][0], p=p, code=x["code"],
              seat=f'{"Former " if x["left"] else ""}{x["seat"]} · {x["dist"] if not x["sen"] else STATES[x["state"]]}', nums=nums, src=src or ["Data: congress-legislators"])

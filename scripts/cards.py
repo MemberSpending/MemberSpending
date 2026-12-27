@@ -9,7 +9,7 @@ photo and initials, and fails on overlapping text or text outside the safe area.
 import hashlib, json, pathlib, shutil, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONT, CACHE = ROOT / "src/fonts", ROOT / "data/build/cards"
-DESIGN = "5"   # raise to redraw every card after a design change
+DESIGN = "6"   # raise to redraw every card after a design change
 SIZES = {"preview": (1200, 630), "x": (1200, 675), "wide": (1920, 1080), "tall": (1080, 1920)}
 BG, EDGE, GOLD, TXT, MUTE = (16, 15, 14), (201, 152, 70), (226, 190, 92), (245, 245, 240), (186, 186, 190)
 PARTY = {"D": (88, 150, 255), "R": (240, 84, 84), "I": (180, 184, 192)}   # 5.4:1, 4.9:1 and 8.9:1 on BG
@@ -50,8 +50,8 @@ def background(sen, w, h):
 
 def safe(w, h):
     """Where text may go. Wide: inside the gold frame with room to spare (X crops edges).
-    Tall: 150px clear at the top, 400px at the bottom (captions), 140px on the right (app buttons)."""
-    if h > w: return (60, 150, w - 140, h - 400)
+    Tall: 150px clear at the top, nothing right of x=940 (app buttons), text centred so 140px on the left too."""
+    if h > w: return (140, 150, w - 140, h - 190)
     k = w / 1200; return (round(48 * k), round(32 * k), w - round(48 * k), h - round(32 * k))
 
 
@@ -129,37 +129,97 @@ def draw_wide(c, photo, w, h):
     return im, P.boxes
 
 
+CX = 540   # the tall card's one vertical line
+
+
+def tall_bg(sen):
+    """1080x1920 background: the owner's art with its frame moved to a 30px inset and the art itself
+    (House dome, or a mirrored marble vein for the Senate) placed 200px tall at y 70-270 on the centre line."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    k = ("tallbg", sen)
+    if k in _cache: return _cache[k].copy()
+    w, h = 1080, 1920
+    im = Image.open(ROOT / f"data/lookup/card_bg/{'senate' if sen else 'house'}-tall.png").convert("RGB").resize((w, h), Image.LANCZOS)
+    px = im.load()
+    mixc = lambda a, b, t: tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+    for y in range(h):   # erase the old frame line (about 17-26px in), blending the colours on either side
+        a, b = px[11, y], px[31, y]
+        for x in range(12, 31): px[x, y] = mixc(a, b, (x - 11) / 20)
+        a, b = px[w - 32, y], px[w - 12, y]
+        for x in range(w - 31, w - 12): px[x, y] = mixc(a, b, (x - w + 32) / 20)
+    for x in range(w):
+        a, b = px[x, 11], px[x, 31]
+        for y in range(12, 31): px[x, y] = mixc(a, b, (y - 11) / 20)
+        a, b = px[x, h - 32], px[x, h - 12]
+        for y in range(h - 31, h - 12): px[x, y] = mixc(a, b, (y - h + 32) / 20)
+    if sen:   # marble accent: the top-right vein, its lines lifted off the plain stone (no mirroring: two crossed veins read as a logo)
+        v = im.crop((760, 34, 1046, 330)).convert("L")
+        base = sorted(v.histogram() and [g for g, n in enumerate(v.histogram()) for _ in range(n)])[v.width * v.height // 2]
+        art = v.point(lambda g: min(255, max(0, g - base - 6) * 3)).convert("RGB")
+    else:     # the dome, cut out and the hole filled row by row from the colours on either side
+        x0, y0, x1, y1 = 355, 34, 725, 412
+        art = im.crop((x0, y0, x1, y1))
+        for y in range(y0, y1):
+            l, r = px[x0 - 4, y], px[x1 + 3, y]
+            for x in range(x0, x1):
+                t = (x - x0) / (x1 - x0); px[x, y] = tuple(round(l[i] + (r[i] - l[i]) * t) for i in range(3))
+    art = art.resize((round(art.width * 200 / art.height), 200), Image.LANCZOS)
+    ax = CX - art.width // 2; spot = im.crop((ax, 70, ax + art.width, 270))
+    mix = ImageChops.add(spot, art) if sen else ImageChops.lighter(spot, art)
+    if sen:
+        m = Image.new("L", art.size, 0); ImageDraw.Draw(m).ellipse((10, 10, art.width - 10, 190), fill=255)
+        mix = Image.composite(mix, spot, m.filter(ImageFilter.GaussianBlur(18)))
+    im.paste(mix, (ax, 70))
+    d = ImageDraw.Draw(im); d.rectangle((30, 30, w - 31, h - 31), outline=(120, 88, 45), width=4); d.rectangle((31, 31, w - 32, h - 32), outline=(175, 130, 60), width=2)
+    _cache[k] = im; _cache[("tallart", sen)] = (ax, 70, ax + art.width, 270)
+    return im.copy()
+
+
+def ctext(P, top, t, f, fill, tag=None):
+    """Text whose ink is centred on CX and whose ink top sits at `top`. Returns the ink bottom."""
+    b = P.d.textbbox((0, 0), t, font=f, anchor="la")
+    P.text((CX - (b[0] + b[2]) / 2, top - b[1]), t, f, fill, "la", tag); return P.boxes[-1][1][3]
+
+
 def draw_tall(c, photo, w, h):
-    """1080x1920: art at the top, big photo centered, name and tag, the numbers stacked one per row (label
-    above each), then the site name, proof link and source. Tries the largest photo and numbers first and
-    steps down until everything sits in the safe zone."""
-    tries = [(py, ph, nh) for nh in (150, 136, 122, 110, 100) for ph in (520, 480, 440, 400, 360, 330, 300) for py in ((236, 160) if c["sen"] else (300, 230, 160))]
-    for t in tries:
-        im, boxes = _tall(c, photo, w, h, *t)
-        if not problems(boxes, w, h): return im, boxes
-    return im, boxes
-
-
-def _tall(c, photo, w, h, py, ph, nh):
-    im = background(c["sen"], w, h); P = Pen(im); d = P.d; S = safe(w, h)
-    col = PARTY[c["p"]]; cx = (S[0] + S[2]) // 2; sw = S[2] - S[0]
-    pw = round(ph * 300 / 366) if photo else ph
-    cr = portrait(im, P, c, photo, (w // 2 - pw // 2, py, pw, ph), 1.0); y = py + ph + 12   # photo on the dome's axis; text stays in the safe zone
-    if cr: P.text((cx, y), cr[0], cr[1], MUTE, "ma"); y += 30
-    y += 18
-    P.text((cx, y), c["name"], P.fit(c["name"], "inter", 66, sw, 800), TXT, "ma"); y = P.boxes[-1][1][3] + 22
-    y = tagline(P, c, S[0], y, sw, 1.2, center=True) + 30
-    for key, v, a in c["nums"][:3]:
-        y = P.wrap((cx, y), lab(key, a), "inter", 26, sw, 700, MUTE, 1.2, 1, "ma") + 2
-        f = P.fit(v, "anton", nh / .875, sw)
-        top = d.textbbox((0, 0), v, font=f, anchor="ma")[1]   # Anton's box starts below its ascent: line the digits up under the label
-        P.text((cx, y - top), v, f, MUTE if key in NEUTRAL else col, "ma"); y = P.boxes[-1][1][3] + 22
-    d.line((S[0], y, S[2], y), fill=(92, 78, 46), width=2); y += 18
-    P.text((cx, y), SITE, font("anton", 54), GOLD, "ma"); y = P.boxes[-1][1][3] + 16
-    link = "memberspending.com/c/" + c["code"]
-    P.text((cx, y), link, P.fit(link, "inter", 30, sw, 800), TXT, "ma"); y = P.boxes[-1][1][3] + 14
-    for line in c["src"] + ["Not affiliated with the U.S. House or Senate"]: y = P.wrap((cx, y), line, "inter", 24, sw, 500, MUTE, 1.3, 1, "ma")
+    """1080x1920, everything centred on x=540 (owner layout 2026-12-27): art 70-270, photo 400x500 at 290-790,
+    name at 840, tag line at 930, three numbers 1000-1480, logo 1500, proof link 1580, source 1630-1720.
+    Text is at most 800px wide, so nothing sits right of x=940 (app buttons)."""
+    im = tall_bg(c["sen"]); P = Pen(im); d = P.d; col = PARTY[c["p"]]; W = 800
+    P.boxes.append(("art", _cache[("tallart", c["sen"])]))
+    cr = portrait(im, P, c, photo, (CX - 200, 290, 400, 500), 1.0)
+    if cr: ctext(P, 800, cr[0], font("inter", 22, 500), MUTE)
+    ctext(P, 840, c["name"], P.fit(c["name"], "inter", 76, W, 800), TXT)
+    S = Pen(im.copy()); tagline(S, c, 0, 0, W, 40 / 30)   # measure the tag and seat as one group, then centre it
+    gx0 = min(b[0] for _, b in S.boxes); gx1 = max(b[2] for _, b in S.boxes)
+    n0 = len(P.boxes); tagline(P, c, CX - (gx1 + gx0) / 2, 930, W, 40 / 30)
+    grp = P.boxes[n0:]; del P.boxes[n0:]
+    P.boxes.append(("tag line", (min(b[0] for _, b in grp), min(b[1] for _, b in grp), max(b[2] for _, b in grp), max(b[3] for _, b in grp))))
+    nums = c["nums"][:3]; pitch = 480 / max(len(nums), 1)
+    for i, (key, v, a) in enumerate(nums):   # even rows: label 30px, number 130px, each block centred in its row
+        lf = P.fit(lab(key, a), "inter", 30, W, 700); nf = P.fit(v, "anton", 130, W)
+        lh = d.textbbox((0, 0), lab(key, a), font=lf)[3] - d.textbbox((0, 0), lab(key, a), font=lf)[1]
+        nh = d.textbbox((0, 0), v, font=nf)[3] - d.textbbox((0, 0), v, font=nf)[1]
+        top = 1000 + i * pitch + (pitch - (lh + 14 + nh)) / 2
+        y = ctext(P, top, lab(key, a), lf, MUTE)
+        ctext(P, y + 14, v, nf, MUTE if key in NEUTRAL else col)
+    ctext(P, 1500, SITE, font("anton", 64), GOLD)
+    link = "memberspending.com/c/" + c["code"]; ctext(P, 1580, link, P.fit(link, "inter", 36, W, 800), TXT)
+    for i, line in enumerate(c["src"] + ["Not affiliated with the U.S. House or Senate"]):
+        ctext(P, 1630 + i * 30, line, P.fit(line, "inter", 24, W, 500), MUTE)
     return im, P.boxes
+
+
+def tall_problems(boxes, w=1080, h=1920):
+    """Owner rules for the tall card: content fills at least 75% of the height, the photo never touches the
+    art, and every text and the photo are centred on x=540 within 4px."""
+    bad = []; top = min(b[1] for _, b in boxes); bot = max(b[3] for _, b in boxes)
+    if (bot - top) / h < .75: bad.append(f"content uses {(bot - top) / h:.0%} of the height")
+    art = next(b for n, b in boxes if n == "art"); ph = next(b for n, b in boxes if n == "photo")
+    if ph[1] < art[3] and art[1] < ph[3] and ph[0] < art[2] and art[0] < ph[2]: bad.append("photo overlaps the art")
+    for n, b in boxes:
+        if abs((b[0] + b[2]) / 2 - CX) > 4: bad.append(f"off-centre by {(b[0] + b[2]) / 2 - CX:+.0f}px: {n}")
+    return bad
 
 
 def draw(c, photo, size="preview"):
@@ -189,7 +249,7 @@ def problems(boxes, w, h):
     """Text that overlaps other text or the photo, or leaves the safe area."""
     S = safe(w, h); bad = []
     for n, (a, b) in enumerate(boxes):
-        if a != "photo" and (b[0] < S[0] - 1 or b[1] < S[1] - 1 or b[2] > S[2] + 1 or b[3] > S[3] + 1): bad.append(f"outside safe area: {a} {tuple(round(v) for v in b)}")
+        if a not in ("photo", "art") and (b[0] < S[0] - 1 or b[1] < S[1] - 1 or b[2] > S[2] + 1 or b[3] > S[3] + 1): bad.append(f"outside safe area: {a} {tuple(round(v) for v in b)}")
         for a2, b2 in boxes[n + 1:]:
             if b[0] < b2[2] and b2[0] < b[2] and b[1] < b2[3] and b2[1] < b[3]: bad.append(f"overlap: {a} / {a2}")
     return bad
@@ -210,7 +270,7 @@ def test(out=None):
         for ph in (photo, None):
             for s, (w, h) in SIZES.items():
                 im, boxes = draw(c, ph, s)
-                bad += [f"{s} {c['name']} {'photo' if ph else 'initials'}: {p}" for p in problems(boxes, w, h)]
+                bad += [f"{s} {c['name']} {'photo' if ph else 'initials'}: {p}" for p in problems(boxes, w, h) + (tall_problems(boxes) if h > w else [])]
                 if out: im.save(pathlib.Path(out) / f"test-{c['slug']}-{'photo' if ph else 'initials'}-{s}.png")
     print(len(CASES) * 2 * len(SIZES), "cards tested,", len(bad), "problems"); print("\n".join(bad[:30]))
     return not bad
@@ -223,7 +283,7 @@ def render(codes, out):
         c = D[code]; ph = ROOT / f"data/raw/photos/{c['b']}.jpg"
         for s, (w, h) in SIZES.items():
             im, boxes = draw(c, ph if ph.exists() else None, s); im.save(pathlib.Path(out) / f"{code}-{s}-{w}x{h}.png")
-            if p := problems(boxes, w, h): print(code, s, p)
+            if p := problems(boxes, w, h) + (tall_problems(boxes) if h > w else []): print(code, s, p)
 
 
 if __name__ == "__main__" and sys.argv[1:2] == ["render"]: render(sys.argv[2:-1], sys.argv[-1])
