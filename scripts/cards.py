@@ -9,11 +9,14 @@ photo and initials, and fails on overlapping text or text outside the safe area.
 import hashlib, json, pathlib, shutil, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FONT, CACHE = ROOT / "src/fonts", ROOT / "data/build/cards"
-DESIGN = "6"   # raise to redraw every card after a design change
+DESIGN = "7"   # raise to redraw every card after a design change
 SIZES = {"preview": (1200, 630), "x": (1200, 675), "wide": (1920, 1080), "tall": (1080, 1920)}
-BG, EDGE, GOLD, TXT, MUTE = (16, 15, 14), (201, 152, 70), (226, 190, 92), (245, 245, 240), (186, 186, 190)
+BG, EDGE, GOLD, TXT, MUTE = (16, 15, 14), (86, 86, 86), (226, 190, 92), (245, 245, 240), (186, 186, 190)
+LOGO = (207, 207, 207)   # white at 80% on the dark card: it signs the card without competing with the numbers
+G0, G1 = (0x3B, 0x5B, 0xDB), (0xD6, 0x45, 0x45)   # frame and divider gradient, drawn at 40%
+AVG_OF = {"avg_house": "office"}   # an average sits right after the member's own number it averages, never alone
 PARTY = {"D": (88, 150, 255), "R": (240, 84, 84), "I": (180, 184, 192)}   # 5.4:1, 4.9:1 and 8.9:1 on BG
-LABEL = {"office": "Office spending {}", "avg_house": "House average", "budget": "Office budget {}", "raised": "Campaign money raised {}"}   # the fixed label list
+LABEL = {"office": "Office spending {}", "avg_house": "House average office spending {}", "budget": "Office budget {}", "raised": "Campaign money raised {}"}   # the fixed label list
 NEUTRAL = {"avg_house"}   # an average is not the member's own number: gray, never party color
 SITE = "MemberSpending.com"
 _cache = {}
@@ -27,6 +30,71 @@ def font(name, size, weight=None):
         if weight: f.set_variation_by_axes([weight])
         _cache[k] = f
     return _cache[k]
+
+
+def unframe(im):
+    """Remove the owner art's gold frame line (found on each side as the brightest pixel near the edge),
+    blending the colours on either side of it. Returns the frame's inset."""
+    w, h = im.size; px = im.load(); L = lambda c: sum(c); lim = round(min(w, h) * .05); band = max(6, round(w / 160))
+    def find(get, n): return max(range(2, lim), key=lambda i: L(get(i)))
+    sides = [find(lambda i: px[i, h // 2], w), find(lambda i: px[w - 1 - i, h // 2], w), find(lambda i: px[w // 2, i], h), find(lambda i: px[w // 2, h - 1 - i], h)]
+    mix = lambda a, b, t: tuple(round(a[j] + (b[j] - a[j]) * t) for j in range(3))
+    for y in range(h):
+        for s0, fl in ((sides[0], False), (sides[1], True)):
+            x0, x1 = max(0, s0 - band), s0 + band
+            if fl: x0, x1 = w - 1 - x1, w - 1 - max(0, s0 - band)
+            a, b = px[max(0, x0 - 1), y], px[min(w - 1, x1 + 1), y]
+            for x in range(x0, x1 + 1): px[x, y] = mix(a, b, (x - x0 + 1) / (x1 - x0 + 2))
+    for x in range(w):
+        for s0, fl in ((sides[2], False), (sides[3], True)):
+            y0, y1 = max(0, s0 - band), s0 + band
+            if fl: y0, y1 = h - 1 - y1, h - 1 - max(0, s0 - band)
+            a, b = px[x, max(0, y0 - 1)], px[x, min(h - 1, y1 + 1)]
+            for y in range(y0, y1 + 1): px[x, y] = mix(a, b, (y - y0 + 1) / (y1 - y0 + 2))
+    return round(sum(sides) / 4)
+
+
+def tone(im):
+    """Grey the art: the dome or marble lines end up about white at 25% on the dark card, the warm glow a faint grey."""
+    from PIL import Image
+    g = im.convert("L").point(lambda v: round(14 + max(0, v - 14) * .33))
+    return Image.merge("RGB", (g, g, g))
+
+
+def gradient(w, h):
+    from PIL import Image
+    k = ("grad", w, h)
+    if k not in _cache:
+        ramp = Image.linear_gradient("L").rotate(90, expand=True).resize((w, h))
+        _cache[k] = Image.merge("RGB", [ramp.point(lambda v, i=i: round(G0[i] + (G1[i] - G0[i]) * v / 255)) for i in range(3)])
+    return _cache[k]
+
+
+def glines(im, rects=(), lines=(), width=2):
+    """Frame rectangles and divider lines in the blue-to-red gradient at 40%."""
+    from PIL import Image, ImageDraw
+    m = Image.new("L", im.size, 0); d = ImageDraw.Draw(m)
+    for r in rects: d.rectangle(r, outline=102, width=width)
+    for l in lines: d.line(l, fill=102, width=width)
+    im.paste(gradient(*im.size), (0, 0), m)
+
+
+def fair(nums):
+    """An average only right after the number it averages (owner rule 2026-12-27)."""
+    ks = [k for k, _, _ in nums]
+    for i, k in enumerate(ks):
+        if k in AVG_OF and (i == 0 or ks[i - 1] != AVG_OF[k]): raise SystemExit(f"card numbers {ks}: {k} must follow {AVG_OF[k]}")
+
+
+def name_lines(P, t, size, width, two=None):
+    """A name on one line, shrinking to 70%; if still too wide, two lines broken between words only
+    (never inside a word). Returns (lines, font)."""
+    f = P.fit(t, "inter", size, width, 800, low=round(size * .7))
+    if P.d.textlength(t, font=f) <= width or " " not in t: return [t], f
+    w = t.split(" "); tl = lambda x: P.d.textlength(x, font=f)
+    i = min(range(1, len(w)), key=lambda i: max(tl(" ".join(w[:i])), tl(" ".join(w[i:]))))
+    parts = [" ".join(w[:i]), " ".join(w[i:])]
+    return parts, min((P.fit(x, "inter", two or size * .7, width, 800) for x in parts), key=lambda f: f.size)
 
 
 def background(sen, w, h):
@@ -44,7 +112,9 @@ def background(sen, w, h):
             out = Image.new("RGB", (sw, sh - cut)); out.paste(top, (0, 0)); out.paste(bot, (0, a))
             mask = Image.linear_gradient("L").resize((sw, f)); out.paste(top.crop((0, a, sw, a + f)), (0, a), Image.eval(mask, lambda v: 255 - v))
             im = out
-        _cache[k] = im.resize((w, h), Image.LANCZOS)
+        im = im.resize((w, h), Image.LANCZOS); ins = unframe(im); im = tone(im)
+        glines(im, [(ins, ins, w - 1 - ins, h - 1 - ins)], width=max(2, round(w / 600)))
+        _cache[k] = im
     return _cache[k].copy()
 
 
@@ -90,7 +160,7 @@ def portrait(im, P, c, photo, box, k):
     r = min(pw, ph) // 2; cx, cy = px + pw // 2, py + ph // 2   # initials in the neutral site color
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(38, 36, 34), outline=EDGE, width=3)
     P.boxes.append(("photo", (cx - r, cy - r, cx + r, cy + r)))
-    d.text((cx, cy), c["ini"], font=font("anton", r * .9), fill=GOLD, anchor="mm")
+    d.text((cx, cy), c["ini"], font=font("anton", r * .9), fill=LOGO, anchor="mm")
     return None
 
 
@@ -115,17 +185,18 @@ def draw_wide(c, photo, w, h):
     cr = portrait(im, P, c, photo, (px, py, pw, ph), k)
     if cr: P.text((px + pw, py + ph + R(10)), cr[0], cr[1], MUTE, "ra")
     x1 = R(60 if c["sen"] else 240); wn = px - R(40) - x1; y = round(R(52) + oy)
-    P.text((x1, y), c["name"], P.fit(c["name"], "inter", 58 * k, wn, 800), TXT)
-    tagline(P, c, x1, y + R(88), wn, k)
+    ls, nf = name_lines(P, c["name"], 58 * k, wn)
+    for i, t in enumerate(ls): P.text((x1, y + round(i * nf.size * 1.15)), t, nf, TXT, tag="name:" + t)
+    tagline(P, c, x1, max(y + R(88), P.boxes[-1][1][3] + R(18)), wn, k)
     nums = c["nums"][:3]; gap = R(40); gx0, gx1 = R(60), px - R(40); cw = (gx1 - gx0 - 2 * gap) / 3; gy = round(R(268) + oy)
     ly = max((P.wrap((round(gx0 + i * (cw + gap)), gy), lab(key, a), "inter", 19 * k, cw, 700, MUTE) for i, (key, v, a) in enumerate(nums)), default=gy)
     for i, (key, v, a) in enumerate(nums):   # a number shrinks to fit its own column, never into the next
         P.text((round(gx0 + i * (cw + gap)), ly + R(6)), v, P.fit(v, "anton", 92 * k, cw), MUTE if key in NEUTRAL else col)
-    by = round(R(448) + oy); d.line((R(60), by, w - R(60), by), fill=(92, 78, 46), width=2)
-    logo = font("anton", 40 * k); lw = d.textlength(SITE, font=logo); fw = w - R(120) - lw - R(40)
+    by = round(R(448) + oy); glines(im, lines=[(R(60), by, w - R(60), by)], width=max(2, R(2)))
+    logo = font("anton", 30 * k); lw = d.textlength(SITE, font=logo); fw = w - R(120) - lw - R(40)
     y = by + R(14); P.text((R(60), y), "memberspending.com/c/" + c["code"], font("inter", 24 * k, 800), TXT); y += R(38)
     for line in c["src"] + ["Not affiliated with the U.S. House or Senate"]: y = P.wrap((R(60), y), line, "inter", 22 * k, fw, 500, MUTE, 1.25, 1)
-    P.text((w - R(60), round(R(594) + oy)), SITE, logo, GOLD, "rs")
+    P.text((w - R(60), round(R(594) + oy)), SITE, logo, LOGO, "rs")
     return im, P.boxes
 
 
@@ -141,17 +212,7 @@ def tall_bg(sen):
     w, h = 1080, 1920
     im = Image.open(ROOT / f"data/lookup/card_bg/{'senate' if sen else 'house'}-tall.png").convert("RGB").resize((w, h), Image.LANCZOS)
     px = im.load()
-    mixc = lambda a, b, t: tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
-    for y in range(h):   # erase the old frame line (about 17-26px in), blending the colours on either side
-        a, b = px[11, y], px[31, y]
-        for x in range(12, 31): px[x, y] = mixc(a, b, (x - 11) / 20)
-        a, b = px[w - 32, y], px[w - 12, y]
-        for x in range(w - 31, w - 12): px[x, y] = mixc(a, b, (x - w + 32) / 20)
-    for x in range(w):
-        a, b = px[x, 11], px[x, 31]
-        for y in range(12, 31): px[x, y] = mixc(a, b, (y - 11) / 20)
-        a, b = px[x, h - 32], px[x, h - 12]
-        for y in range(h - 31, h - 12): px[x, y] = mixc(a, b, (y - h + 32) / 20)
+    unframe(im); px = im.load()
     if sen:   # marble accent: the top-right vein, its lines lifted off the plain stone (no mirroring: two crossed veins read as a logo)
         v = im.crop((760, 34, 1046, 330)).convert("L")
         base = sorted(v.histogram() and [g for g, n in enumerate(v.histogram()) for _ in range(n)])[v.width * v.height // 2]
@@ -170,7 +231,7 @@ def tall_bg(sen):
         m = Image.new("L", art.size, 0); ImageDraw.Draw(m).ellipse((10, 10, art.width - 10, 190), fill=255)
         mix = Image.composite(mix, spot, m.filter(ImageFilter.GaussianBlur(18)))
     im.paste(mix, (ax, 70))
-    d = ImageDraw.Draw(im); d.rectangle((30, 30, w - 31, h - 31), outline=(120, 88, 45), width=4); d.rectangle((31, 31, w - 32, h - 32), outline=(175, 130, 60), width=2)
+    im = tone(im); glines(im, [(30, 30, w - 31, h - 31)], width=2)
     _cache[k] = im; _cache[("tallart", sen)] = (ax, 70, ax + art.width, 270)
     return im.copy()
 
@@ -189,7 +250,9 @@ def draw_tall(c, photo, w, h):
     P.boxes.append(("art", _cache[("tallart", c["sen"])]))
     cr = portrait(im, P, c, photo, (CX - 200, 290, 400, 500), 1.0)
     if cr: ctext(P, 800, cr[0], font("inter", 22, 500), MUTE)
-    ctext(P, 840, c["name"], P.fit(c["name"], "inter", 76, W, 800), TXT)
+    ls, nf = name_lines(P, c["name"], 76, W, two=42)
+    if len(ls) == 1: ctext(P, 840, ls[0], nf, TXT, "name:" + ls[0])
+    else: [ctext(P, 828 + i * round(nf.size * 1.12), t, nf, TXT, "name:" + t) for i, t in enumerate(ls)]
     S = Pen(im.copy()); tagline(S, c, 0, 0, W, 40 / 30)   # measure the tag and seat as one group, then centre it
     gx0 = min(b[0] for _, b in S.boxes); gx1 = max(b[2] for _, b in S.boxes)
     n0 = len(P.boxes); tagline(P, c, CX - (gx1 + gx0) / 2, 930, W, 40 / 30)
@@ -203,7 +266,7 @@ def draw_tall(c, photo, w, h):
         top = 1000 + i * pitch + (pitch - (lh + 14 + nh)) / 2
         y = ctext(P, top, lab(key, a), lf, MUTE)
         ctext(P, y + 14, v, nf, MUTE if key in NEUTRAL else col)
-    ctext(P, 1500, SITE, font("anton", 64), GOLD)
+    ctext(P, 1500, SITE, font("anton", 48), LOGO)
     link = "memberspending.com/c/" + c["code"]; ctext(P, 1580, link, P.fit(link, "inter", 36, W, 800), TXT)
     for i, line in enumerate(c["src"] + ["Not affiliated with the U.S. House or Senate"]):
         ctext(P, 1630 + i * 30, line, P.fit(line, "inter", 24, W, 500), MUTE)
@@ -232,6 +295,7 @@ def draw(c, photo, size="preview"):
 def make(c, photo, out):
     """Writes the 1200x630 card to out (a .jpg path)."""
     assert all(k in LABEL for k, _, _ in c["nums"]), c["nums"]
+    fair(c["nums"])
     CACHE.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1((DESIGN + json.dumps(c, sort_keys=True) + (str(photo.stat().st_mtime) if photo else "")).encode()).hexdigest()[:16]
     f = CACHE / f"{c['slug']}-{key}.jpg"
@@ -264,8 +328,20 @@ CASES = [   # the hardest layouts: longest name, three wide numbers, two numbers
          nums=[("office", "$10.4M", "Oct 2025–Mar 2026"), ("budget", "$6.7M", "Oct 2025–Sep 2026"), ("raised", "$104.4M", "2025–26")], src=["Data: Secretary of the Senate, Oct 2025–Mar 2026", "Federal Election Commission, 2025–26"])]
 
 
+CASES.append(dict(slug="t4", sen=False, name="Bartholomew Alexander Montgomery-Wellington Fitzwilliam III", ini="BF", p="D", seat="Representative · CA-52", code="ca52",
+    nums=[("office", "$1.20M", "Jan–Sep 2026"), ("avg_house", "$1.25M", "Jan–Sep 2026"), ("raised", "$1.31M", "2025–26")], src=["Data: U.S. House Statement of Disbursements, Jan–Sep 2026", "Federal Election Commission, 2025–26"]))
+
+
 def test(out=None):
     photo = next((ROOT / "data/raw/photos").glob("*.jpg"), None); bad = []
+    for nums in ([("raised", "$1M", "2025–26"), ("avg_house", "$1M", "x")], [("avg_house", "$1M", "x"), ("office", "$1M", "x")]):
+        try: fair(nums); bad.append(f"fair() let an average through without its number: {[k for k, _, _ in nums]}")
+        except SystemExit: pass
+    for c in CASES:   # names never break inside a word: every drawn name line is whole words of the name
+        for s_, (w_, h_) in SIZES.items():
+            _, bx = draw(c, None, s_); words = c["name"].split(" ")
+            lines = [n[5:] for n, _ in bx if isinstance(n, str) and n.startswith("name:")]
+            if " ".join(lines) != c["name"] or len(lines) > 2: bad.append(f"{s_} {c['name']}: name lines {lines}")
     for c in CASES:
         for ph in (photo, None):
             for s, (w, h) in SIZES.items():

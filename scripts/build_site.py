@@ -410,10 +410,10 @@ def share_card(x, f, ytd):
         y = Q[:4]; per = f"Jan–{MON[Q[5]][-3:]} {y}"
         if y not in YAVG: YAVG[y] = st.mean(v for m in M if m["start"] <= dt.date(int(y), 1, 3) and (v := SOD["ytd"].get(m["b"])))
         nums.append(("office", ytd, per))
-        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", YAVG[y], None))
+        if x["start"] <= dt.date(int(y), 1, 3): nums.append(("avg_house", YAVG[y], per))   # right after office: cards.fair() enforces it
         src.append(f"Data: U.S. House Statement of Disbursements, {per}")
     elif x["q"] and x["full"]:
-        nums += [("office", x["q"]["total"], qn(Q)), ("avg_house", FMEAN, None)]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
+        nums += [("office", x["q"]["total"], qn(Q)), ("avg_house", FMEAN, qn(Q))]; src.append(f"Data: U.S. House Statement of Disbursements, {qn(Q)}")
     cy = f"{G.CYCLE - 1}–{str(G.CYCLE)[2:]}"
     if f and f["raised"] > 0: nums.append(("raised", f["raised"], cy)); src.append(f"Federal Election Commission, {cy}")
     nums = [(k, t, a) for (k, _, a), t in zip(nums, distinct([v for _, v, _ in nums]))]
