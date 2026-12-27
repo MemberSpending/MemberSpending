@@ -132,12 +132,12 @@
       g.restore(); rr(x + 3, y + 3, w - 6, h - 6, Math.max(0, rad - 3)); g.lineWidth = 6; g.strokeStyle = C[p.p] || C.I; g.stroke();
       B.push({ kind: 'photo', x: x, y: y, w: w, h: h });
     };
-    var logo = function (x, y, px, al, mark, k) {   // the owner's white dome, then the two e's of "Member" in party blue and red (owner 2026-12-27), the rest gold
+    var logo = function (x, y, px, al, mark, k) {   // the owner's white dome, then the name all in gold (owner 2026-12-27: no colored e's on cards)
       var t = 'MemberSpending.com', an = !!mark, w = put('logo', t, -9999, -9999, px, 'rgba(0,0,0,0)', 'left', an), b = B[B.length - 1];
       var ih = px * (k || (an ? 1.3 : 1.45)), iw = ih * 191 / 240, gap = px * .3, full = w + iw + gap, s0 = al === 'center' ? x - full / 2 : al === 'right' ? x - full : x, x0 = s0 + iw + gap;
       var m = pic(base + '/card-art/logo-white.png'); if (m) g.drawImage(m, s0, y - ih, iw, ih);
       b.x = s0; b.w = full; b.y = y - ih; b.h = ih; F(px, an); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      [['M', C.gold], ['e', C.D], ['mb', C.gold], ['e', C.R], ['rSpending.com', C.gold]].reduce(function (a, p) { g.fillStyle = p[1]; g.fillText(p[0], a, y); return a + tw(p[0]); }, x0);
+      g.fillStyle = C.gold; g.fillText(t, x0, y);
       return full; };
     // party square and role line; "Representative" shortens to "Rep." when the line would not fit, then to the seat alone
     var tag = function (p, x, y, px, bx, w, al) {
