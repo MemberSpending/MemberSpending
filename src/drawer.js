@@ -66,7 +66,7 @@
   var count = function () { var n = list().length; $('.dct', tab).textContent = n; $('.dct', tab).hidden = $('.dsr', tab).hidden = !n; $('.dmk', tab).hidden = !!n; $('.dn', dr).textContent = n + ' of ' + MAX; };
   // Your numbers: only numbers that exist for both people's chamber, so nothing is ever crossed out
   var drawList = function (focus) {
-    var L = list(), ok = S.b ? TWO : ONE;
+    var L = list(), pp = people(), ok = (S.b ? TWO : ONE).filter(function (k) { return !pp.length || pp.every(function (p) { return p[7] && p[7][k]; }); });   // only numbers every picked person has
     lst.innerHTML = L.map(function (k, i) { var l = LBL[k]; return '<li class="dchip" data-k="' + k + '"><button type="button" class="grip" aria-label="Move ' + l + ', number ' + (i + 1) + ' of ' + L.length + '. Use the arrow keys">' + GRIP + '</button><span class="dl"><b>' + l + '</b></span><button type="button" class="dx" aria-label="Remove ' + l + '">' + X + '</button></li>'; }).join('');
     $('.dadd', dr).innerHTML = L.length >= MAX ? '' : ok.filter(function (k) { return L.indexOf(k) < 0; }).map(function (k) { return '<button type="button" data-k="' + k + '">+ ' + LBL[k] + '</button>'; }).join('');
     $('.dempty', dr).hidden = !!L.length; $('.dkeys', dr).hidden = L.length < 2; $('.dfull', dr).hidden = L.length < MAX; count();

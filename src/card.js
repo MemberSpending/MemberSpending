@@ -8,13 +8,14 @@
 (function (root) {
   var SIZES = { x: [1200, 675, 'X post'], tall: [1080, 1920, 'TikTok / Reels / Shorts'], wide: [1920, 1080, 'YouTube'], preview: [1200, 630, 'Link preview'] };
   var ORDER = ['x', 'tall', 'wide', 'preview'];
-  var LBL = { office: 'Office spending', staff: 'Staff pay', people: 'People on staff', missed: 'Missed votes', bills: 'Bills sponsored', raised: 'Campaign money raised', salary: 'Est. salary so far' };
-  var KEYS = ['office', 'staff', 'people', 'missed', 'bills', 'raised'];   // single cards, the same list for both chambers
-  var VS_KEYS = KEYS.concat(['salary']);   // comparison cards may also carry the estimated salary
+  var LBL = { office: 'Office spending', staff: 'Staff pay', people: 'People on staff', missed: 'Missed votes', bills: 'Bills sponsored', raised: 'Campaign money raised', salary: 'Est. salary so far', travel: 'Travel', mail: 'Mail', rent: 'Rent', equip: 'Equipment', supplies: 'Supplies', phones: 'Phones', ads: 'Ads and calls',
+    party: 'Votes with party', passed: 'Bills passed House', law: 'Bills became law', cosp: 'Bills cosponsored', spent: 'Campaign money spent', cash: 'Cash on hand', pacs: 'From PACs', indiv: 'From individuals', self: 'Own money', years: 'Years in Congress', age: 'Age', awards: 'Federal awards' };
+  var KEYS = ['office', 'staff', 'people', 'travel', 'mail', 'rent', 'equip', 'supplies', 'phones', 'ads', 'missed', 'party', 'bills', 'passed', 'law', 'cosp', 'raised', 'spent', 'cash', 'pacs', 'indiv', 'self', 'awards', 'salary', 'years', 'age'];   // every number a member page shows; a member only gets the ones they have
+  var VS_KEYS = KEYS;
   var VS_DEFAULT = ['raised', 'missed', 'salary'];   // the owner's compare design
   var SRC = function (k, sen) {
-    return k === 'raised' ? 'Federal Election Commission' : k === 'salary' ? 'pay rates set by law' : k === 'bills' ? 'GovInfo bill status files'
-      : k === 'office' || k === 'staff' || k === 'people' ? (sen ? 'Secretary of the Senate' : 'U.S. House Statement of Disbursements') : sen ? 'Voteview' : 'Office of the Clerk, U.S. House';
+    return /^(raised|spent|cash|pacs|indiv|self)$/.test(k) ? 'Federal Election Commission' : k === 'salary' ? 'pay rates set by law' : /^(years|age)$/.test(k) ? 'congress-legislators' : k === 'awards' ? 'USAspending.gov' : /^(bills|passed|law|cosp)$/.test(k) ? 'GovInfo bill status files'
+      : /^(office|staff|people|travel|mail|rent|equip|supplies|phones|ads)$/.test(k) ? (sen ? 'Secretary of the Senate' : 'U.S. House Statement of Disbursements') : sen ? 'Voteview' : 'Office of the Clerk, U.S. House';
   };
   var NOTE = 'Not affiliated with the U.S. House or Senate', DASH = '\u2014', DOT = ' \u00b7 ';
   var FB = { bg: '#070c1f', card: '#101731', mute: '#a8b5d3', dem: '#305bff', rep: '#d9343a', ind: '#69758c' };
