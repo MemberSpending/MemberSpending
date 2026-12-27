@@ -32,6 +32,15 @@ for f, t in P.items():   # every member and senator page carries its own share c
         m = re.search(r'og:image" content="https://memberspending\.com(/cards/member/[^"]+\.jpg)"', t)
         if not m or not (S / m.group(1).lstrip("/")).is_file(): bad.append(f"{f.relative_to(S)}: no share card")
         elif (S / m.group(1).lstrip("/")).stat().st_size > 150_000: bad.append(f"{m.group(1)}: card over 150 KB")
+for n in ("about", "how-we-count", "corrections"):   # trust pages: exist, no em dashes, every "How we count this" anchor is on the page
+    t = P.get(S / n / "index.html")
+    if t is None: bad.append(f"{n}/: missing"); continue
+    if "\u2014" in t or "&mdash;" in t: bad.append(f"{n}/: em dash")
+hwc = set(re.findall(r'id="([^"]+)"', P.get(S / "how-we-count/index.html", "")))
+for u in {a for t in P.values() for a in re.findall(r'href="/how-we-count/#([^"]+)"', t)} - hwc: bad.append(f"no #{u} on /how-we-count/")
+for f, t in P.items():   # member and senator pages carry Report a problem, with the page address in the message
+    r = str(f.relative_to(S))
+    if re.match(r"(member|senator)/[^/]+/index\.html$", r) and 'http-equiv="refresh"' not in t and not re.search(r'class="report" href="mailto:hello@memberspending\.com\?subject=[^"]*' + re.escape(r[:-10]), t): bad.append(f"{r}: no Report a problem link")
 if (nf := sum(1 for f in S.rglob("*") if f.is_file())) > 19_500: bad.append(f"{nf} files, over the 19,500 limit")
 MAIL = re.compile(r"(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(?:com|org|net|gov|io|co)\b|mailto:", re.I)   # only our own address may appear
 OURS = {"hello@memberspending.com", "mailto:hello@memberspending.com"}

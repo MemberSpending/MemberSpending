@@ -420,6 +420,10 @@
       location.href = 'mailto:hello@memberspending.com?subject=' + encodeURIComponent('MemberSpending: ' + document.title.split(' | ')[0]) + '&body=' + encodeURIComponent('\n\nPage: ' + location.origin + location.pathname);
     });
   });
+  // Report a problem: a plain mailto (page address already in it); this only counts the click, with public page data, never anything about the visitor
+  all('a.report').forEach(function (a) {
+    a.addEventListener('click', function () { if (window.dataLayer) dataLayer.push({ event: 'report_problem', number_id: a.dataset.id || '', source: a.dataset.src || '', page_type: a.dataset.pt || '' }); });
+  });
   // Every other tab, sort, filter, list and picker in the page. The comparison and the seat picker keep their own; the birth year is never kept.
   var main = $('main'); if (main) {
     var mem = 'here:' + location.pathname, M = noted(mem) || { on: [], val: {}, open: {}, roll: {} }, out9 = '#deck,#seats,#byear,.pkp,select.jump';
