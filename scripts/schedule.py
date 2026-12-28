@@ -140,6 +140,7 @@ def wh_due(today=None):
 
 def sod_due(today=None):
     """True from the day the next House report's window opens until that report is loaded."""
+    if not (BLD / "sod.json").exists(): return False   # a fresh machine reads the House files in git first; the next run checks
     today = today or G.TODAY; q = json.loads((BLD / "sod.json").read_text())["quarters"][-1]
     return today >= window(*quarter_after(q))[0]
 
