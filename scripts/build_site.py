@@ -529,6 +529,19 @@ def example_card():
     return (f'<section class="exm" id="example"><div class="strip"><h2>Today\'s example</h2><small>A share card: labels and numbers only. A different member each day.</small></div>'
             f'<div class="exw"><a class="exc" href="{u}" data-example="{c}" aria-label="Open this card for {e(x["name"])} in the card maker"><img src="/cards/member/{x["slug"]}.jpg" alt="Share card for {e(x["name"])}, {e(DEFS[c]["seat"])}" width="1200" height="630" loading="lazy"></a>'
             f'<div class="exr"><a class="exb" href="{u}" data-example="{c}">Make your own card</a><ol class="steps">' + "".join(f"<li>{i}<span>{t}</span></li>" for i, t in steps) + "</ol></div></div></section>")
+def first_report(x):
+    """A member in no spending report yet (new, or sworn in after the newest report's period): the first report that will
+    include them. House: (period, expected month, whether it is the very next report); Senate: (period, None, False)."""
+    if x["left"]: return None
+    st_ = x["start"]
+    if x["sen"]:
+        if x["ss"].get("half"): return None
+        k = f"{st_.year + 1}h1" if st_.month >= 10 else f"{st_.year}h1" if st_.month <= 3 else f"{st_.year}h2"
+        return (hn(max(k, H)), None, False) if k > H else None
+    if x["sod"]: return None
+    ny, nn = SCHED.quarter_after(QS[-1]); sy, sn = st_.year, (st_.month - 1) // 3 + 1
+    fy, fn = max((ny, nn), (sy, sn)); opens, _ = SCHED.window(fy, fn)
+    return qn(f"{fy}q{fn}"), opens, (fy, fn) == (ny, nn)
 def member_page(x):
     b, q = x["b"], x["q"]; v = V.get(b); bl = BL[b]; f = FEC.get(b); P = []; nav = []; PX = "senate-" if x["sen"] else ""; SRC = S_SV if x["sen"] else S_VOTE; LAST = SV["last"] if x["sen"] else VOTES["last"]
     CC, WHEN, SB_ = CONGRESS, THIS, S_SB if x["sen"] else S_BILL; v, bl, CC = record(x)
@@ -542,7 +555,8 @@ def member_page(x):
     bio = f'Age {x["age"]} · first took office {sdate(str(x["first"]))}' + (f' · before Congress: {e(", ".join(x["jobs"][:4]))}' if x["jobs"] else "") + (f' · {e(", ".join(edu))}' if edu else "")
     if x["sen"]:
         sp, sf = senate_office(x)
-        sec("spending", "Office", sp or f'<h2>Office spending</h2><p>No Senate report covers this office yet. The newest one here covers {hn(H)}.</p>')
+        fr = first_report(x)
+        sec("spending", "Office", sp or (f'<h2>Office spending</h2><p><b>First spending report coming.</b> {e(x["name"])} took this seat {sdate(str(x["start"]))}. The Senate reports office spending twice a year, and the first report with this office will cover {fr[0]}. The newest one here covers {hn(H)}.</p>' if fr else f'<h2>Office spending</h2><p>No Senate report covers this office yet. The newest one here covers {hn(H)}.</p>'))
         if sf: sec("staff", "Staff pay", sf)
     elif q:
         T = q["total"]; hi = max(max(q["cats"].get(c, 0), avg[c]) for c in CATS) or 1
@@ -564,7 +578,7 @@ def member_page(x):
         sec("staff", "Staff pay", f'<h2>Staff pay</h2><div class="facts"><div><div class="mid">{usd(q["cats"].get("Staff pay", 0))}</div><div class="k">Total, {rk("total-payroll", x)}</div></div><div><div class="mid">{q["staff"]}</div><div class="k">People on payroll, {rk("team-size", x)}</div></div><div><div class="mid">{q["interns"]}</div><div class="k">Paid interns</div></div><div><div class="mid">{100*q["cats"].get("Staff pay", 0)/T if T else 0:.0f}%</div><div class="k">Share of office spending</div></div></div>' + (table("<th>Title</th><th class=n>Quarter pay</th><th class=n>Annual rate</th><th class=n>Rank</th>", rows, sort=False) if rows else "") + card + f'<p class="src">{S_SOD} Highest regular full-quarter pay for each title. Rank 1 is the highest paid. Staff names are never shown.</p>')
         if q["vendors"]:
             sec("vendors", "Vendors", '<h2>Top vendors</h2>' + table("<th>Paid to</th><th class=n>Amount</th>", [f'<tr><td>{e(vname(n))}</td><td class="n">{usd(a)}</td></tr>' for n, a in q["vendors"]], sort=False) + f'<p class="src">{S_SOD} Payments to private individuals are left out. Names appear as the House reports them.</p>')
-    else: sec("spending", "Office", f'<h2>Office spending (taxpayer money)</h2><p>{"This member was not in office for a full quarter in the reports on this site." if x["left"] else f"No office spending has been published for this member yet. The newest House report covers {qn(Q)}."}</p>{qchart(x) if x["sod"] else ""}{"" if x["left"] else tline("house-spending")}')
+    else: sec("spending", "Office", f'<h2>Office spending (taxpayer money)</h2><p>{"This member was not in office for a full quarter in the reports on this site." if x["left"] else f"<b>First spending report coming {fr[1]:%B %Y}.</b> {e(x['name'])} took this seat {sdate(str(x['start']))}. The House reports office spending by quarter, about two months after each quarter ends, and the {fr[0]} report will be the first with this office. The newest one covers {qn(QS[-1])}." if (fr := first_report(x)) else f"No office spending has been published for this member yet. The newest House report covers {qn(Q)}."}</p>{qchart(x) if x["sod"] else ""}{"" if x["left"] or (fr and not fr[2]) else tline("house-spending")}')
     if v and v["held"]:
         yr = LAST[:4]
         h = f'<h2>Votes</h2><div class="facts"><div><div class="big">{pc(100*v["missed"]/v["held"])}</div><div class="k">Missed {v["missed"]:,} of {v["held"]:,} votes {WHEN}{", " + rk(PX + "missed-votes", x) if b in RANK[PX + "missed-votes"] else ""}</div></div>'
@@ -601,7 +615,7 @@ def member_page(x):
     box = lambda k, a, sub, c="", add="": f'<div{f" class={c}" if c else ""}><span>{k}</span><b>{a}</b><small>{sub}</small>{addb(add)}</div>'
     if x["sen"]: h = x["sh"]; tot_, pay, per, ch = (h["total"], h["cats"].get("Staff pay", 0), "6 months", None) if h else (None, None, "", None); po = x["ss"].get("half", {}).get(HP, {}).get("total") if h else None; ch = (0, 100 * (tot_ - po) / po) if po and x["start"] <= hstart(HP) + dt.timedelta(5) else None
     else: tot_, pay, per, ch = (q["total"], q["cats"].get("Staff pay", 0), f"Q{Q[5]}", chg_of(x)) if q else (None, None, "", None)
-    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff")) if tot_ is not None else box("Office", "n/a", "no report yet", "navy")
+    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff")) if tot_ is not None else box("Office", "n/a", (f"first report {fr[1]:%b %Y}" if fr[1] else "first report coming") if (fr := first_report(x)) else "no report yet", "navy")
     if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}') if v["pl"] else "")
     if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $", "", "raised")
     boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
