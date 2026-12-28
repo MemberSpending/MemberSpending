@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 ROOT = pathlib.Path(__file__).resolve().parent.parent; BLD, RAW, LK = ROOT / "data/build", ROOT / "data/raw", ROOT / "data/lookup"
 sys.path.insert(0, str(ROOT / "scripts")); import congress as G
 ET = ZoneInfo("America/New_York")
-RUN_AT, PUBLISH_MIN = (7, 30), 15   # launchd starts scripts/daily.sh at 7:30 a.m. Mac time; a run with new data is online about 15 minutes later
+RUN_AT, PUBLISH_MIN = (7, 0), 45   # GitHub starts scripts/daily.sh at about 7 a.m. Central (MS_TZ in update.yml); a run with new data is online about 45 minutes later, the same 7:45 as before
 LATE_DAYS = 60                      # the House publishes each quarter "within 60 days" of its end
 NEWS_DAYS = 14                      # after an FEC deadline, "New filings coming in" for two weeks
 FEC_DAYS = 5                        # campaign money is reloaded every day for this many days after an FEC filing deadline

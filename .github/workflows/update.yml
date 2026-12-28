@@ -1,0 +1,57 @@
+name: update
+# The daily update: scripts/daily.sh (new data, rebuild, every check, publish only if something changed).
+# Two timers an hour apart so it starts at about 7 a.m. Central in winter and in summer; daily.sh skips one that comes
+# before 7 a.m. Central or after a run that already finished today. The owner's Mac runs the same script at 9:30 a.m.
+# as a backup and skips the day when this one finished. A failed run (a 403, a failed download or a failed check)
+# changes nothing online, and GitHub emails the owner.
+# Run by hand: Actions > update > Run workflow. mode: (empty) normal, test = publish even without new data,
+# full = also fetch campaign money, awards and trips, dry = build and check only, publish nothing.
+on:
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      mode: { description: "empty, test, full or dry", required: false, default: "" }
+permissions: { contents: write, actions: write }
+concurrency: { group: daily-update }
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env: { TZ: America/Chicago, MS_TZ: America/Chicago, GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.14" }
+      - name: Python packages (Pillow for the build, pypdfium2 and shapely for the checks)
+        run: |
+          pip install -q pillow pypdfium2 shapely
+          python3 -m venv --system-site-packages .venv
+      # Downloaded data is kept between runs, so each day only fetches what is new. The House spending files are in git.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data/raw/*.json
+            data/raw/photos
+            data/raw/votes
+            data/raw/senate
+            data/raw/bills
+            data/raw/fec
+            data/raw/trips
+            data/raw/census/cd119_zcta.txt
+            data/build
+          key: daily-${{ github.run_id }}
+          restore-keys: daily-
+      - name: Daily update
+        run: bash scripts/daily.sh ${{ inputs.mode }}
+      - name: Save new House spending files and fingerprints to the repository
+        if: success()
+        run: |
+          git add data/raw/sod data/source_fingerprints.json
+          if git diff --cached --quiet; then echo "no new House files"; exit 0; fi
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "House spending files from the daily update $(date +%F)" && git pull --rebase -q && git push -q
+      - name: Notices for the owner (a failed step here makes GitHub email them)
+        if: success()
+        run: if [ -f data/notice.txt ]; then cat data/notice.txt; exit 1; fi
