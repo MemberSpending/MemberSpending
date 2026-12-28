@@ -1,12 +1,19 @@
 name: heartbeat
+# Watchdog: every day, check that the owner's Mac finished its daily update in the last 2 days.
+# daily.sh uploads data/last_checked.json to the "live" release at the end of every finished run.
+# If it is older than 2 days (Mac off, asleep for days, or the run keeps stopping), this run fails and GitHub emails the owner.
 on:
   schedule:
-    - cron: "23 14 3 * *"
+    - cron: "41 16 * * *"
   workflow_dispatch:
+permissions: { contents: read }
 jobs:
   check:
-    if: vars.LIVE == 'yes' || github.event_name == 'workflow_dispatch'   # schedules stay off until LIVE is set to yes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: python3 scripts/last_checked.py heartbeat
+      - name: Has the Mac finished an update in the last 2 days?
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download live -R ${{ github.repository }} -p last_checked.json -O data/last_checked.json --clobber
+          python3 scripts/last_checked.py heartbeat

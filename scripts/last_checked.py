@@ -1,9 +1,9 @@
-"""Record the run and tell GitHub Actions whether the data changed. `heartbeat` fails if the last run is over 3 days old."""
+"""Record the run and tell GitHub Actions whether the data changed. `heartbeat` fails if the last finished run is 2 days old or more."""
 import datetime as dt, hashlib, json, os, pathlib, sys
 R = pathlib.Path(__file__).resolve().parent.parent; F = R / "data/last_checked.json"
 old = json.loads(F.read_text()) if F.exists() else {}; now = dt.datetime.now(dt.timezone.utc)
 if sys.argv[1:] == ["heartbeat"]:
-    age = now - dt.datetime.fromisoformat(old["checked"].replace("Z", "+00:00")); print("last run", age, "ago"); sys.exit(age.days >= 3)
+    age = now - dt.datetime.fromisoformat(old["checked"].replace("Z", "+00:00")); print("last run", age, "ago"); sys.exit(age.days >= 2)
 h = hashlib.sha256()
 for f in sorted(p for p in (R / "data/build").glob("*.json") if p.name != "schedule.json") + [R / f"data/raw/{n}.json" for n in ("awards", "agencies", "wikidata", "legislators-current")]:
     d = json.loads(f.read_text()); d.pop("updated", None) if isinstance(d, dict) else None   # a new file date alone is not new data

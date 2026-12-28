@@ -1,0 +1,26 @@
+name: clerk-test
+# One-time test, run by hand only: does the House answer GitHub's machines now?
+# One request per House address, same honest User-Agent as the daily run, no retries. The first refusal (403) stops it.
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask each House address once
+        shell: python3 {0}
+        run: |
+          import urllib.request, urllib.error, sys
+          UA = "MemberSpending.com data build"
+          tests = [("House votes", "GET", "https://clerk.house.gov/evs/2026/roll001.xml"),
+                   ("House office spending", "HEAD", "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements"),
+                   ("Privately paid trips", "HEAD", "https://disclosures-clerk.house.gov/public_disc/gift-pdfs/2025Travel.zip")]
+          for name, method, url in tests:
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, method=method, headers={"User-Agent": UA}), timeout=60) as r:
+                      print(f"{name}: {r.status} OK")
+              except urllib.error.HTTPError as e:
+                  print(f"{name}: {e.code} {'REFUSED, stopping here' if e.code == 403 else ''}")
+                  if e.code == 403: sys.exit(1)
+              except OSError as e:
+                  print(f"{name}: no answer ({e})"); sys.exit(1)

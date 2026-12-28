@@ -28,4 +28,5 @@ fi
 STEP="reading the data"; python3 scripts/parse_sod.py; python3 scripts/parse_other.py; if [ -d data/raw/trips ]; then python3 scripts/trips.py; fi
 NEW=$(python3 scripts/last_checked.py); echo "$NEW"
 if [ "$NEW" = "new data: True" ] || [ $FULL = yes ] || [ "${1:-}" = test ]; then STEP="checking and publishing"; ./scripts/publish.sh; else echo "nothing new, site left as it is"; fi
+STEP="telling the GitHub watchdog"; gh release upload live data/last_checked.json -R MemberSpending/MemberSpending --clobber || echo "watchdog upload failed (the site is not affected)"   # heartbeat.yml checks this file every day
 echo "$(date '+%F %T') done"
