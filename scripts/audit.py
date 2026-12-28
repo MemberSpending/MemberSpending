@@ -506,7 +506,7 @@ def files():
     M = ROOT / "data/source_fingerprints.json"; old = J(M) if M.exists() else {}
     now = {str(f.relative_to(RAW)): hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted([*(RAW / "sod").glob("*.csv"), *(RAW / "senate_sos").glob("*.pdf")])}
     say("Source files: unchanged since we saved them", len(now), [k for k, v in old.items() if k in now and now[k] != v])
-    M.write_text(json.dumps({**now, **old}, indent=1))
+    M.write_text(json.dumps({**now, **old}, indent=1, sort_keys=True) + "\n")
 
 def run(n): globals()[n](); return R[:]
 if __name__ == "__main__":

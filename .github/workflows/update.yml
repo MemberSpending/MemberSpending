@@ -46,7 +46,7 @@ jobs:
       - name: Daily update
         run: bash scripts/daily.sh ${{ inputs.mode }}
       - name: Save new House spending files and fingerprints to the repository
-        if: success()
+        if: success() && inputs.mode != 'dry'
         run: |
           git add data/raw/sod data/source_fingerprints.json
           if git diff --cached --quiet; then echo "no new House files"; exit 0; fi
