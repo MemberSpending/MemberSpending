@@ -2,9 +2,9 @@
 import datetime as dt, hashlib, json, os, pathlib, sys
 R = pathlib.Path(__file__).resolve().parent.parent; F = R / "data/last_checked.json"
 old = json.loads(F.read_text()) if F.exists() else {}; now = dt.datetime.now(dt.timezone.utc)
-if sys.argv[1:] == ["done-today"]:   # did a run (GitHub's or the Mac's) already finish today, Central time? GitHub also waits until 7 a.m. there
-    from zoneinfo import ZoneInfo; z = ZoneInfo("America/Chicago"); t = now.astimezone(z)
-    if os.environ.get("GITHUB_ACTIONS") and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and t.hour < 7: print("before 7 a.m. Central, waiting for the next timer"); sys.exit(0)
+if sys.argv[1:] == ["done-today"]:   # did a run (GitHub's or the Mac's) already finish today, Eastern time (the site's clock)? GitHub also waits until 7 a.m. there
+    from zoneinfo import ZoneInfo; z = ZoneInfo("America/New_York"); t = now.astimezone(z)
+    if os.environ.get("GITHUB_ACTIONS") and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and t.hour < 7: print("before 7 a.m. Eastern, waiting for the next timer"); sys.exit(0)
     c = old.get("checked"); sys.exit(not (c and dt.datetime.fromisoformat(c.replace("Z", "+00:00")).astimezone(z).date() == t.date()))
 if sys.argv[1:] == ["heartbeat"]:
     age = now - dt.datetime.fromisoformat(old["checked"].replace("Z", "+00:00")); print("last run", age, "ago"); sys.exit(age.days >= 2)

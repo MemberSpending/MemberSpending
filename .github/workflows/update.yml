@@ -1,15 +1,15 @@
 name: update
 # The daily update: scripts/daily.sh (new data, rebuild, every check, publish only if something changed).
-# Two timers an hour apart so it starts at about 7 a.m. Central in winter and in summer; daily.sh skips one that comes
-# before 7 a.m. Central or after a run that already finished today. The owner's Mac runs the same script at 9:30 a.m.
+# Two timers an hour apart so it starts at about 7 a.m. Eastern in winter and in summer; daily.sh skips one that comes
+# before 7 a.m. Eastern or after a run that already finished today. The owner's Mac runs the same script at 9:30 a.m.
 # as a backup and skips the day when this one finished. A failed run (a 403, a failed download or a failed check)
 # changes nothing online, and GitHub emails the owner.
 # Run by hand: Actions > update > Run workflow. mode: (empty) normal, test = publish even without new data,
 # full = also fetch campaign money, awards and trips, dry = build and check only, publish nothing.
 on:
   schedule:
+    - cron: "0 11 * * *"
     - cron: "0 12 * * *"
-    - cron: "0 13 * * *"
   workflow_dispatch:
     inputs:
       mode: { description: "empty, test, full or dry", required: false, default: "" }
@@ -19,7 +19,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env: { TZ: America/Chicago, MS_TZ: America/Chicago, GH_TOKEN: "${{ github.token }}" }
+    env: { TZ: America/New_York, MS_TZ: America/New_York, GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

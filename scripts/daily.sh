@@ -1,6 +1,6 @@
 #!/bin/bash
 # Once a day: get new data, rebuild, check, and publish only if something changed.
-# Runs on GitHub (.github/workflows/update.yml, about 7 a.m. Central) and, as a backup, on the owner's Mac (launchd, 9:30 a.m.),
+# Runs on GitHub (.github/workflows/update.yml, about 7 a.m. Eastern) and, as a backup, on the owner's Mac (launchd, 9:30 a.m.),
 # which skips the day when GitHub already finished it.
 # Any refusal (403), failed download or failed check stops it, and the site that is online stays as it is.
 set -euo pipefail
