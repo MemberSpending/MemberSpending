@@ -1,11 +1,4 @@
 {
- "senate_sos/3.pdf": "7b43080a9a90befd29d3d379ef8a73eb704b4419435862967c85b640e33117d2",
- "senate_sos/5-1.pdf": "b14c61184acad3ac7733ba2f218709eb6999a6d6dacafe9f3dc5a21a6dea0ac2",
- "senate_sos/5-2.pdf": "197073f365a13595d4dd8f36aeee4e170b612e651860aaa0a683948af9b96664",
- "senate_sos/6-1.pdf": "8a8e8394165c8a17c84780a1a92e4bd50e1e06c32bc5bacfed112fafaa9a2aa4",
- "senate_sos/6-2.pdf": "71e4353682bd52090cfe5f0af6c18e0ef6fdb48c41dd85a3f15ed7311e177b2f",
- "senate_sos/8-1.pdf": "254a04bdf30522c0e854ac01badea2b1f25ce0e45b51418645385ee36d7775cc",
- "senate_sos/8-2.pdf": "b2456480ca2e6d45ae7db8bff6c5d3be7d73c6550001def9b74f474d8ebc1cab",
  "sod/2024q4_detail.csv": "84f1ec2a455cac598d800ffbb0b08c229919b62b73b1d37b4c8e1d68869df22c",
  "sod/2024q4_summary.csv": "64647722870fc74076c3d9e1325312df5ba0b3a6aa2214e717741e7ca73e9a42",
  "sod/2025q1_detail.csv": "08e61c6d42ee1752e2d328ddcbf541a192e7de9d15a6fa9161df86d48e911bca",
@@ -21,5 +14,12 @@
  "sod/2026q2_detail.csv": "948ea680f24c2f654263e91641df4e3a1d7b9f2b3568f701be8b62421a5c3e92",
  "sod/2026q2_summary.csv": "4828ceb94cc1dc67bbdc4faa276ef0cc0e36cbc3f4dcf0a84f9e1f54b005b28b",
  "sod/2026q3_detail.csv": "f678cec6b0bece7bca4139eb81355b99da37e96d76f7fff6d1806ffa73f41258",
- "sod/2026q3_summary.csv": "37e787236f290bf1a3ca4e6b371177f7076f5c628d9d2d453f2bb2b2d03c5716"
+ "sod/2026q3_summary.csv": "37e787236f290bf1a3ca4e6b371177f7076f5c628d9d2d453f2bb2b2d03c5716",
+ "senate_sos/3.pdf": "7b43080a9a90befd29d3d379ef8a73eb704b4419435862967c85b640e33117d2",
+ "senate_sos/5-1.pdf": "b14c61184acad3ac7733ba2f218709eb6999a6d6dacafe9f3dc5a21a6dea0ac2",
+ "senate_sos/5-2.pdf": "197073f365a13595d4dd8f36aeee4e170b612e651860aaa0a683948af9b96664",
+ "senate_sos/6-1.pdf": "8a8e8394165c8a17c84780a1a92e4bd50e1e06c32bc5bacfed112fafaa9a2aa4",
+ "senate_sos/6-2.pdf": "71e4353682bd52090cfe5f0af6c18e0ef6fdb48c41dd85a3f15ed7311e177b2f",
+ "senate_sos/8-1.pdf": "254a04bdf30522c0e854ac01badea2b1f25ce0e45b51418645385ee36d7775cc",
+ "senate_sos/8-2.pdf": "b2456480ca2e6d45ae7db8bff6c5d3be7d73c6550001def9b74f474d8ebc1cab"
 }
