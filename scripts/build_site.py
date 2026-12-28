@@ -246,6 +246,9 @@ GA = ('<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.p
       '(function(){var k="%s",o=null,t=null;try{var m=new URLSearchParams(location.search).get(k);if(m!==null){if(m==="off")localStorage.removeItem(k);else localStorage.setItem(k,"1")}o=localStorage.getItem(k);t=localStorage.getItem("ga-local")}catch(e){}'
       'if(o)return;if(!/(^|\\.)memberspending\\.com$/.test(location.hostname)&&!t)return;'
       'var s=document.createElement("script");s.async=true;s.src="https://www.googletagmanager.com/gtm.js?id=%s";document.head.appendChild(s)})()</script>' % (OWNER_KEY, GID)) if GID else ""   # only in the published copy: scripts/publish.sh sets GTM_ID
+# Google Alerts and its share buttons add tracking with "&" instead of "?" (/member/x/&ss=tw&...), so GitHub answers 404.
+# On the 404 page only: send such an address to the page before "/&", and never load the tag for it (the tail can hold an email).
+FIX404 = '<script>(function(){var p=location.pathname,i=p.indexOf("/&");if(i>-1)location.replace(p.slice(0,i+1)+location.hash)})()</script>'
 # The version is the moment the site was built, so it changes by itself every time.
 from zoneinfo import ZoneInfo
 BUILT = dt.datetime.now(ZoneInfo("America/New_York"))
@@ -267,7 +270,7 @@ def page(path, title, desc, body, img=None, index=True, tint="", look=""):
     f.parent.mkdir(parents=True, exist_ok=True)
     if index: PAGES.append(path)
     f.write_text(f"""<!DOCTYPE html>
-<html lang="en"{f' data-theme="{look}"' if look else ""}><head>{GA}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"{f' data-theme="{look}"' if look else ""}><head>{FIX404 + GA.replace("if(o)return;", "if(o||location.pathname.indexOf(\"/&\")>-1)return;") if path == "/404.html" else GA}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{URL}{"/" if look else path}">
 <meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:type" content="website"><meta property="og:url" content="{URL}{path}">{f'<meta property="og:image" content="{URL}{img}">' if img else ''}{'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">' if img and img.startswith("/cards/") else ''}{f'<meta name="twitter:image" content="{URL}{img}">' if img else ''}
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#070c1f"><script>document.documentElement.className="deal spin";try{{var t=localStorage.getItem("theme");if(/^({"|".join(looks.KEYS)})$/.test(t)){{{'location.replace("/look/"+t+"/"+location.search+location.hash)' if path == "/" else "" if look else 'document.documentElement.dataset.theme=t'}}}}}catch(e){{}}</script><link rel="stylesheet" href="/style.css?v={STAMP}"><link rel="stylesheet" href="/looks.css?v={STAMP}"><script src="/app.js?v={STAMP}" defer></script></head><body>
