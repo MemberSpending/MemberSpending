@@ -528,4 +528,4 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 
 /* privately paid trips: trip tables keep natural column widths and slide sideways on a phone */
 .trt td{min-width:112px}.trt td:nth-child(3){min-width:210px}.trt td:last-child{white-space:nowrap}
-@media(min-width:701px){.shelf.cm{display:flex;flex-wrap:wrap}.shelf.cm>.card{flex:1 1 340px;min-width:0}}@media(max-width:700px){.newl-old{display:none}}
+@media(min-width:701px){.shelf.cm{display:flex;flex-wrap:wrap}.shelf.cm>.card{flex:1 1 340px;min-width:0}}
