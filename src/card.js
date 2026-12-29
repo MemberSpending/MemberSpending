@@ -54,7 +54,7 @@
       rows.push(r);
     });
     rows.forEach(function (r) { r.c.forEach(function (n, i) { if (n.none) return; var t = (two ? SRC(r.k, ppl[i][3]) : SRC(r.k, ppl[i][3]).replace('Federal Election Commission', 'FEC')) + (n[1] && !two ? ', ' + n[1] : ''); if (src.indexOf(t) < 0) src.push(t); }); }); src = (function (a) { var o = [], by = {}; a.forEach(function (t) { var i = t.lastIndexOf(', '), per = i > 0 && /\d{4}/.test(t.slice(i)) ? t.slice(i + 2) : '', k = per ? t.slice(0, i) : t; if (!(k in by)) { by[k] = o.length; o.push([k, []]); } if (per && o[by[k]][1].indexOf(per) < 0) o[by[k]][1].push(per); }); return o.map(function (g) { return g[1].length ? g[0] + ', ' + g[1].join(' and ') : g[0]; }); })(src);
-    return { people: ppl.map(function (p) { return { name: p[0], p: p[2], sen: !!p[3], seat: p[4], photo: p[5] ? '/photos/' + p[5] + '.jpg' : '', ini: p[6], code: p.c }; }), rows: rows,
+    return { people: ppl.map(function (p) { return { name: p[0], p: p[2], sen: !!p[3], seat: p[4], photo: p[5] ? '/photos/' + p[5] + '.jpg' : '', ini: p[6], code: p.c, n: p[7] || {} }; }), rows: rows,
       link: 'memberspending.com/c/' + (ppl[0] ? ppl[0].c : ''), src: src };
   };
   // Palettes. PALETTE is the one in use (owner 2026-12-27: the gold of the designs). Party colour only on the photo ring
@@ -165,7 +165,7 @@
     };
     var stamp = made(opt.date);
     if (!ppl.length) put('name', 'Pick Person A', DW / 2, DH / 2, 80, C.note, 'center');
-    else if (two) (tall ? tallVs : wideVs)(); else (tall ? tallSingle : wideSingle)();
+    else if (two) (tall ? tallVs : wideVs)(); else if (opt.style === 'big' && rows.length) bigSingle(); else (tall ? tallSingle : wideSingle)();
     g.setTransform(1, 0, 0, 1, 0, 0);
     return { boxes: B, size: size, w: DW, h: DH, s: s, tall: tall, two: two, sen: sen };
 
@@ -229,6 +229,46 @@
       var L = wrap('Data: ' + cd.src.join('; '), 21, 1000, 2), dn = (L.length - 1) * 22; L.forEach(function (x, i) { put('small', x, 72, DH - 131 + i * 25, 21, C.note, 'left'); });
       var w1 = put('small', NOTE + DOT, 72, DH - 100 + dn, 21, C.note, 'left'); put('small', stamp, 72 + w1, DH - 100 + dn, 21, C.ivory, 'left');
       logo(1600, DH - 96, 53, 'right', true);
+    }
+
+    // Big number (owner 2026-12-29, after the feed images he sent): one member, ONE number (the first row) in huge type, the
+    // portrait in a big circle, the label with its period, and for office spending a plain line that staff salaries are in
+    // it (a big office total often just means a big staff). Same palette, frame, source line, link, note and logo.
+    function bigSingle() {
+      var p = ppl[0], rw = rows[0], n = rw.c[0], num = n[0], m = /^\$([\d,]+)$/.exec(num), v = m ? +m[1].replace(/,/g, '') : 0, big = v >= 1000 ? money(v) : num;
+      var dol = function (t) { var x = /^\$([\d,]+)$/.exec(t || ''); return x ? +x[1].replace(/,/g, '') : 0; };
+      var raw = p.n && p.n[rw.k] && p.n[rw.k][2]; if (raw > 0 && /^\$/.test(num)) v = raw;   // the exact amount when the data has it
+      var exact = v >= 1000 && /^\$/.test(num) ? '$' + Math.round(v).toLocaleString('en-US') : '';
+      var fair = exact && exact !== big ? 'Exact total ' + exact + '.' : '', st = p.n && p.n.staff;
+      if (rw.k === 'office') fair += (fair ? ' ' : '') + (st && dol(st[0]) && v && st[1] === n[1] ? 'Includes ' + st[0] + ' in staff pay (' + Math.round(dol(st[0]) / v * 100) + '%).' : 'Includes staff pay.');   // a share only when both cover the same months
+      var lab = label(rw, true), full = p.name, one = SRC(rw.k, p.sen), srcs = cd.src.filter(function (t) { return t.indexOf(one) === 0 || t.indexOf(one.replace('Federal Election Commission', 'FEC')) === 0; });
+      if (!srcs.length) srcs = cd.src;   // only the source of the one number shown
+      if (!tall) {
+        var r = DH < 941 ? 270 : 300, cy = 64 + r + (DH < 941 ? 0 : 14); photo(p, 342 - r, cy - r, 2 * r, 2 * r, true);
+        var x = 720, w = 1600 - x, lf = lfit(lab, 36, 26, w, 2), y = 150 + (DH < 941 ? 0 : 20);
+        lf.L.forEach(function (t, j) { put('label', t, x, y + j * lf.px * 1.2, lf.px, C.gold, 'left', false, .08); }); y += (lf.L.length - 1) * lf.px * 1.2;
+        var vp = fit(big, DH < 941 ? 250 : 280, 140, w, true); y += 30 + vp * .86; put('num', big, x, y, vp, n.none ? C.note : C.num, 'left', true);
+        y += 92; put('name', full, x, y, fit(full, 62, 36, w, true), C.ivory, 'left', true);
+        tag(p, x, y + 52, 30, 34, w, 'left'); y += 52;
+        if (fair) wrap(fair, 26, w, 2).forEach(function (t, j) { y += j ? 32 : 50; put('per', t, x, y, fit(t, 26, 21, w), C.note, 'left'); });
+        g.fillStyle = C.rule; g.fillRect(72, DH - 227, 1528, 2);
+        put('link', cd.link, 72, DH - 174, 41, C.ivory, 'left');
+        var L = wrap('Data: ' + srcs.join('; '), 21, 1000, 2), dn = (L.length - 1) * 22; L.forEach(function (t, i) { put('small', t, 72, DH - 131 + i * 25, 21, C.note, 'left'); });
+        var w1 = put('small', NOTE + DOT, 72, DH - 100 + dn, 21, C.note, 'left'); put('small', stamp, 72 + w1, DH - 100 + dn, 21, C.ivory, 'left');
+        logo(1600, DH - 96, 53, 'right', true);
+        return;
+      }
+      photo(p, 470 - 290, 100, 580, 580, true);
+      var lf2 = lfit(lab, 36, 26, 820, 2), ty = 780;
+      lf2.L.forEach(function (t, j) { put('label', t, 470, ty + j * lf2.px * 1.2, lf2.px, C.gold, 'center', false, .08); }); ty += (lf2.L.length - 1) * lf2.px * 1.2;
+      var tp = fit(big, 290, 140, 820, true); ty += 34 + tp * .86; put('num', big, 470, ty, tp, n.none ? C.note : C.num, 'center', true);
+      ty += 92; put('name', full, 470, ty, fit(full, 66, 36, 820, true), C.ivory, 'center', true);
+      tag(p, 470, ty + 56, 32, 36, 820, 'center'); ty += 56;
+      if (fair) wrap(fair, 28, 800, 2).forEach(function (t, j) { ty += j ? 36 : 60; put('per', t, 470, ty, fit(t, 28, 21, 820), C.note, 'center'); });
+      logo(470, 1478, 54, 'center', true, 1);
+      var L2 = wrap('Data: ' + srcs.join('; '), 21, 840, 2);
+      put('link', cd.link, 470, 1545 - (L2.length - 1) * 25, fit(cd.link, 30, 24, 820), C.ivory, 'center'); L2.forEach(function (t, i) { put('small', t, 470, 1583 - (L2.length - 1 - i) * 25, 21, C.note, 'center'); });
+      F(21); var a1 = tw(NOTE + DOT), b1 = tw(stamp), x1 = 470 - (a1 + b1) / 2; put('small', NOTE + DOT, x1, 1611, 21, C.note, 'left'); put('small', stamp, x1 + a1, 1611, 21, C.ivory, 'left');
     }
 
     // Single member, tall (spec pages 7 and 8): one row per number, label left, value right
