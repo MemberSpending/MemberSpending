@@ -32,7 +32,7 @@ def match(office):
 def read(f):
     R = csv.reader(open(f, encoding="latin1")); h = [x.strip() for x in next(R)]
     for r in R:
-        if len(r) >= 5 and re.match(r"\d{4} HON\.", r[0]): yield dict(zip(h, (x.strip() for x in r)))
+        if len(r) >= 5 and re.match(r"\d{4} HON\.", r[0]): yield {**dict(zip(h, (x.strip() for x in r))), "_line": R.line_num}   # line in the file, for Check this number
 def date(s):
     for f in ("%d-%b-%y", "%m/%d/%Y", "%m/%d/%y"):
         try: return dt.datetime.strptime(s, f).date()
@@ -61,14 +61,15 @@ for q in quarters:
     y, k = int(q[:4]), int(q[5])
     qs, qe = dt.date(y, 3 * k - 2, 1), dt.date(y, *QEND[k])
     cats, vend, ppl, bonus, intern = (defaultdict(Counter), defaultdict(Counter), defaultdict(lambda: defaultdict(list)), Counter(), Counter())
-    icount = defaultdict(set); older = Counter()
+    icount = defaultdict(set); older = Counter(); lines = defaultdict(lambda: defaultdict(list))   # Check this number: file lines per office
     for d in data[q]:
         b = bid(d["ORGANIZATION"])
         if not b: continue
         amt, code = num(d["AMOUNT"]), d["BUDGET OBJECT CODE"]
         mra = d["PROGRAM"] == "OFFICIAL EXPENSES OF MEMBERS"
         if mra:
-            cats[b][category(code)] += amt
+            cats[b][category(code)] += amt; lines[b]["all"].append(d["_line"])
+            if category(code) == "Staff pay": lines[b]["staff"].append(d["_line"])
             if not d["ORGANIZATION"].startswith(q[:4]): older[b] += amt   # bills charged to an earlier year
         elif d["PROGRAM"] == "INTERN ALLOWANCES": intern[b] += amt
         if code.startswith("11"):
@@ -104,7 +105,8 @@ for q in quarters:
         out[b][q] = {"total": round(sum(c.values()), 2), "cats": {k: round(v, 2) for k, v in c.items()},
             "older": round(older[b], 2), "staff": len(nstaff), "in_district": where["d"], "in_dc": where["w"], "interns": len(icount[b]), "intern_allowance": round(intern[b], 2), "titles": titles,
             "vendors": [[n, round(a, 2)] for n, a in vend[b].most_common(12) if a > 0 and not n.startswith(("Individuals", "House internal"))][:8],
-            "hidden": round(vend[b]["Individuals (names not shown)"], 2)}
+            "hidden": round(vend[b]["Individuals (names not shown)"], 2),
+            "lines": {k: [min(v), max(v), len(v)] for k, v in lines[b].items()}}
 vacant = sorted(k for k in ids if re.search(r"\d(ST|ND|RD|TH) DISTRICT OF", k))   # seat empty: no member to credit
 print("vacant-seat offices skipped:", vacant)
 unmatched = sorted(k for k, v in ids.items() if not v and k not in vacant)
@@ -113,6 +115,12 @@ by = defaultdict(list)
 for n, b in ids.items(): by[b].append(n)
 print("several names, one member:", [v for v in by.values() if len(v) > 1])
 
+# ---- the House's own total line for each office in every quarter's summary file (Check this number)
+for q_ in quarters:
+    for d in read(RAW / f"sod/{q_}_summary.csv"):
+        if d["PROGRAM"] == "OFFICIAL EXPENSES OF MEMBERS" and d["DESCRIPTION"] == "OFFICIAL EXPENSES OF MEMBERS TOTALS:" and d["ORGANIZATION"].startswith(q_[:4]):
+            b = bid(d["ORGANIZATION"])
+            if b and q_ in out[b]: out[b][q_]["sum"] = [d["_line"], round(num(d["QTD AMOUNT"]), 2), d["ORGANIZATION"]]
 # ---- summary CSV: year to date + cross-check
 q = quarters[-1]; ytd = Counter(); s_q = Counter()
 for d in read(RAW / f"sod/{q}_summary.csv"):

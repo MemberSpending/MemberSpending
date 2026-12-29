@@ -615,14 +615,18 @@ def member_page(x):
     if x["left"]: bio = f'Left office {day(x["left"])} · ' + bio
     chips_ = "".join(f'<a href="{rurl(k)}">{ordn(t[0]) if k.endswith("salary") else "#" + str(t[0])} of {t[1]} {w}</a>' for k, w in ((PX + "total-spending", "spending"), (PX + "missed-votes", "votes missed"), (PX + "lifetime-salary", "seniority")) if (t := RANK[k].get(b)))
     addb = lambda k: f'<button type="button" class="add" data-add="{k}" data-code="{x["code"]}" hidden>+</button>' if k else ""   # "add to card", shown by src/drawer.js
-    box = lambda k, a, sub, c="", add="": f'<div{f" class={c}" if c else ""}><span>{k}</span><b>{a}</b><small>{sub}</small>{addb(add)}</div>'
+    CKF = check_facts(x, v, f, LAST, CC); CKP = []
+    def ckb(ck, k, a):
+        if ck not in CKF: return ""
+        b_, p_ = check_ui(x, ck, re.sub(r"\s+", " ", k), a, CKF[ck]); CKP.append(p_); return b_
+    box = lambda k, a, sub, c="", add="", ck="": f'<div{f" class={c}" if c else ""}><span>{k}</span><b>{a}</b><small>{sub}</small>{addb(add)}{ckb(ck, k, a)}</div>'
     if x["sen"]: h = x["sh"]; tot_, pay, per, ch = (h["total"], h["cats"].get("Staff pay", 0), "6 months", None) if h else (None, None, "", None); po = x["ss"].get("half", {}).get(HP, {}).get("total") if h else None; ch = (0, 100 * (tot_ - po) / po) if po and x["start"] <= hstart(HP) + dt.timedelta(5) else None
     else: tot_, pay, per, ch = (q["total"], q["cats"].get("Staff pay", 0), f"Q{Q[5]}", chg_of(x)) if q else (None, None, "", None)
-    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff")) if tot_ is not None else box("Office", "n/a", (f"first report {fr[1]:%b %Y}" if fr[1] else "first report coming") if (fr := first_report(x)) else "no report yet", "navy")
-    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}') if v["pl"] else "")
-    if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $", "", "raised")
-    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale")
-    head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div></section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
+    boxes = (box(f"Office · {per}", usd(tot_), chip(ch) + " y/y" if ch else "no year-ago match", "navy", "office", "office") + box("Staff pay", usd(pay), f"{100*pay/tot_:.0f}% of office" if tot_ else "", "", "staff", "staff")) if tot_ is not None else box("Office", "n/a", (f"first report {fr[1]:%b %Y}" if fr[1] else "first report coming") if (fr := first_report(x)) else "no report yet", "navy")
+    if v and v["held"]: boxes += box("Votes missed", pc(100*v["missed"]/v["held"]), f'{v["missed"]:,} of {v["held"]:,}', "", "missed", "missed") + (box("With party", pc(100*v["pl_with"]/v["pl"]), f'{v["pl_with"]:,} of {v["pl"]:,}', "", "", "party") if v["pl"] else "")
+    if f and f["raised"] > 0: boxes += box(f"Raised {G.CYCLE % 100 - 1}–{G.CYCLE % 100}", f'${f["raised"]/1e6:.1f}M' if f["raised"] >= 1e6 else usd(f["raised"]), "not taxpayer $", "", "raised", "raised")
+    boxes += box("Salary so far", f'≈${x["life"]/1e6:.1f}M' if x["life"] >= 1e6 else f'≈${x["life"]/1e3:.0f}K', f'{x["yrs"]:.1f} years', "pale", "", "salary")
+    head = f'<section class="card who"><div class="por {pc_(x)}">{pic}<span class="pt {pc_(x)}">{ {"Democrat": "DEM", "Republican": "REP"}.get(x["party"], "IND") }</span></div><div><p class="sym"><a href="{f"/state/{x["state"].lower()}/" if x["sen"] else f"/district/{x["dist"]}/"}">{x["dist"]}</a> · <a href="/state/{x["state"].lower()}/">{STATES[x["state"]]}</a></p><h1>{e(x["name"])}</h1><p class="role">{x["party"]} · {"former " if x["left"] else ""}{x["seat"]} for {x["where"]}</p><p class="bio">{bio}</p><p class="rks">{chips_}</p></div><div class="six">{boxes}</div>{"".join(CKP)}</section><nav class="chips tabs" aria-label="Sections">{"".join(f"<a href=#{i}>{l}</a>" for i, l in nav)}</nav>'
     share_card(x, f, ytd if not x["sen"] and q else None)
     TRAY[x["code"]] = tray_entry(x, tot_, pay, v, f, CC, bl, (FY, sum(A[FY].values())) if not x["sen"] and not x["left"] and any(A[FY].values()) and not (x["state"] in REDRAWN and N > G.AWARDS_LINES) else None)
     page(x["url"], f'{x["name"]} ({x["party"][0]}, {x["dist"]}): {"" if x["sen"] else "office spending, "}votes and campaign money', f'How {x["name"]} votes, bills sponsored, missed votes, campaign money and time in office.' if x["sen"] else f'What {x["name"]}\'s office spent, staff pay by title, missed votes, bills, federal awards to {x["dist"]} and campaign money.', head + "".join(P), f"/cards/member/{x['slug']}.jpg", tint=tc(x))
@@ -786,6 +790,65 @@ def check_links(x, id, label):
     per = {"spending": H if x["sen"] else x.get("qq") or Q, "staff": H if x["sen"] else x.get("qq") or Q, "vendors": x.get("qq") or Q, "votes": f"c{CONGRESS}", "bills": f"c{CONGRESS}", "awards": f"fy{FY}", "campaign": f"cy{G.CYCLE}", "service": ""}[id]
     nid = f'{x["code"]}-{id}' + (f"-{per}" if per else ""); src = {"house-spending": "sod", "house-staff-pay": "sod", "house-vendors": "sod", "senate-spending": "senate-report", "senate-staff-pay": "senate-report", "votes": "voteview" if x["sen"] else "clerk", "bills": "govinfo", "awards": "usaspending", "campaign": "fec", "time": "congress-legislators"}[a]
     return f' <a href="/how-we-count/#{a}">How we count this</a> · {report(x["url"] + "#" + id, label, nid, src, "senator" if x["sen"] else "member")}'
+# ---------- Check this number (plan v30): a small check button in each box at the top of a member page opens a panel
+# (native popover, no script needed) with the official source, the exact file and where in it, the period, the day we
+# downloaded it, one line on how we added it up, and a button to the official record.
+SODSRC = J(RAW / "sod/sources.json") if (RAW / "sod/sources.json").exists() else {}
+SOSSRC = {r["file"]: r for r in csv.DictReader(open(LK / "senate_sos_sources.csv", encoding="utf8"))}
+SOD_PAGE = "https://www.house.gov/the-house-explained/open-government/statement-of-disbursements"
+CK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M8.3 11.2l1.9 1.9 3.6-3.7M16 16l4.5 4.5"/></svg>'
+def iso(d): return day(dt.date.fromisoformat(d)) if d else ""
+def qrange(q): s_ = qstart(q); e_ = dt.date(s_.year + (s_.month == 10), (s_.month + 2) % 12 + 1, 1) - dt.timedelta(1); return f"{day(s_)} to {day(e_)}"
+def hrange(h): s_ = hstart(h); return f"{day(s_)} to {day(dt.date(s_.year + (s_.month == 10), 3 if s_.month == 10 else 9, 31 if s_.month == 10 else 30))}"
+def check_facts(x, v, f, LAST, CC):
+    """{box key: (rows, links, how-we-count anchor, number id part, source id)}. Only facts we really have; a box with none gets no button."""
+    F = {}; pages_ = lambda L: ", ".join(str(p_) for p_ in L)
+    if x["sen"] and x["sh"]:
+        P_ = x["ss"]["half"][H].get("pages") or []
+        if P_:
+            docs = {}; [docs.setdefault(fl, []).append((pg, fy, amt)) for fl, pg, fy, amt in P_]
+            where = " · ".join(f'{SOSSRC[fl]["document"]}{", " + SOSSRC[fl]["part"] if SOSSRC[fl]["part"] else ""}, PDF page{"s" if len(L) > 1 else ""} {pages_(sorted(p_ for p_, *_ in L))}' for fl, L in docs.items() if fl in SOSSRC)
+            acc = "; ".join(f"funding year {fy}: {usd(amt)}" for _, _, fy, amt in sorted(P_, key=lambda r: r[2]))
+            fl0, pg0 = max(P_, key=lambda r: r[2])[:2]; src_ = SOSSRC.get(fl0, {})
+            base = [("Source", "Report of the Secretary of the Senate, published twice a year by the Senate"), ("Where", where), ("Period", hrange(H)), ("Downloaded", iso(src_.get("pulled")))]
+            link_ = [(f'{src_["url"]}#page={pg0}', "Open the official PDF at this page")] if src_ else []
+            F["office"] = (base + [("Office accounts", acc), ("How we added it up", 'We add the "Organization totals" line on each of the office\'s account pages, one account per funding year.')], link_, "senate-spending", H, "senate-report")
+            F["staff"] = (base + [("How we added it up", 'We add the "Net Payroll Expenses" line on the same pages.')], link_, "senate-spending", H, "senate-report")
+    elif not x["sen"] and x.get("q"):
+        qq = x.get("qq") or Q; d_ = SODSRC.get(f"{qq}_detail.csv", {}); s_ = SODSRC.get(f"{qq}_summary.csv", {}); L_ = x["q"].get("lines", {}); sm = x["q"].get("sum")
+        base = [("Source", "U.S. House Statement of Disbursements, published by the House each quarter"), ("Period", qrange(qq)), ("Downloaded", iso(d_.get("pulled")))]
+        link_ = [(d_["url"], "Open the House file (CSV)")] if d_ else []
+        link_ += [(SOD_PAGE, "The House's disbursement page")]
+        if a_ := L_.get("all"):
+            r_ = [("File", f"{qn(qq)} detail file, every payment"), ("Where", f'{a_[2]:,} payment rows of the office budget, lines {a_[0]:,} to {a_[1]:,}' + (f', office listed as "{sm[2]}"' if sm else ""))]
+            if sm:
+                o_ = x["q"].get("older", 0); tie = abs(sm[1] + o_ - x["q"]["total"]) < 1
+                r_.append(("House's own total", f'{qn(qq)} summary file, line {sm[0]:,}: {usd(sm[1])}' + (f', plus {usd(o_)} of bills charged to earlier years, which the summary file leaves out' if o_ else "") + (f' = {usd(x["q"]["total"])}' if tie and o_ else "")))
+            F["office"] = (base[:1] + r_ + base[1:] + [("How we added it up", "Every payment from the office budget (the Members' Representational Allowance) in the quarter, including bills from earlier years. The member's own salary and the intern allowance are not included.")], link_, "house-spending", qq, "sod",
+                           {"q": qq, "lines": f"{a_[0]}-{a_[1]}", **({"sum": f"{sm[0]}:{sm[1]:.2f}", "org": sm[2]} if sm else {})})   # read back by checks.py against the House files
+        if a_ := L_.get("staff"):
+            F["staff"] = (base[:1] + [("File", f"{qn(qq)} detail file, every payment"), ("Where", f"{a_[2]:,} staff pay rows, lines {a_[0]:,} to {a_[1]:,}")] + base[1:] + [("How we added it up", "Every staff pay row (budget codes beginning 11 and 12, personnel pay and benefits) of the office budget in the quarter. Staff names are in the House file but are never shown here.")], link_, "house-staff-pay", qq, "sod")
+    if v and v["held"]:
+        rc = [("Source", "Office of the Clerk, U.S. House: roll call vote files" if not x["sen"] else "Voteview, a public database of every congressional roll call vote")]
+        mine = [(x["url"] + "votes/", "Every vote by this member, here")]
+        off = [("https://clerk.house.gov/Votes", "The Clerk's roll call votes")] if not x["sen"] else [("https://voteview.com/", "Voteview")]
+        rc += [("Period", f"{nth(CC)} Congress, through {day(D(LAST))}"), ("Updated", "Every morning")]
+        F["missed"] = (rc + [("Count", f'Recorded Not Voting in {v["missed"]:,} of the {v["held"]:,} roll calls held while in office'), ("How we added it up", "Every roll call counts, quorum calls included. Reasons for missed votes are not in the record.")], mine + off, "votes", f"c{CC}", "voteview" if x["sen"] else "clerk")
+        if v["pl"]: F["party"] = (rc + [("Count", f'Voted with their own party\'s majority in {v["pl_with"]:,} of {v["pl"]:,} party-line votes'), ("How we added it up", "A party-line vote is one where most Democrats voted one way and most Republicans the other.")], mine + off, "votes", f"c{CC}", "voteview" if x["sen"] else "clerk")
+    if f and f["raised"] > 0:
+        F["raised"] = ([("Source", "Federal Election Commission, candidate summary file"), ("Period", f'{G.CYCLE - 1} to {G.CYCLE} election cycle' + (f', reports through {f["through"]}' if f.get("through") else "")), ("Updated", "Every Monday, and daily after FEC filing deadlines"), ("How we added it up", "Total receipts the campaign reported to the FEC. This is private campaign money, not taxpayer money.")], [(f'https://www.fec.gov/data/candidate/{f["id"]}/', "This candidate on fec.gov")], "campaign", f"cy{G.CYCLE}", "fec")
+    F["salary"] = ([("Source", "Pay rates set by law since 1969 (Congressional Research Service report 97-1011); terms from the congress-legislators public data"), ("Period", f'{x["first"].year} to {"leaving office" if x["left"] else "today"}, {x["yrs"]:.1f} years'), ("How we added it up", "Every day served at the pay rate in effect that day, rounded to the nearest $1,000. Salary only: no benefits, pension or outside income.")], [], "time", "", "congress-legislators")
+    return F
+def check_ui(x, key, label, value, fact):
+    """(button, panel) for one box."""
+    rows, links, anchor, per, src, *dd = fact; i = f"ck-{key}"; nid = f'{x["code"]}-check-{key}' + (f"-{per}" if per else "")
+    btn = f'<button type="button" class="chk" popovertarget="{i}" aria-label="Check this number: {e(label)}" data-id="{nid}" data-src="{src}">{CK_ICON}</button>'
+    dl = "".join(f"<dt>{e(k)}</dt><dd>{e(v_)}</dd>" for k, v_ in rows if v_)
+    ls = "".join(f'<a class="ckgo" href="{e(u)}"{"" if u.startswith("/") else " target=_blank rel=noopener"}>{e(t)}</a>' for u, t in links)
+    pt = "senator" if x["sen"] else "member"
+    data = "".join(f' data-{k}="{e(str(v_))}"' for k, v_ in (dd[0] if dd else {}).items())
+    panel = f'<div class="ckp" id="{i}" popover role="dialog" aria-labelledby="{i}-h"{data}><div class="ckh"><h2 id="{i}-h">Check this number</h2><button type="button" class="ckx" popovertarget="{i}" popovertargetaction="hide" aria-label="Close">×</button></div><p class="ckv"><span>{e(label)}</span><b>{value}</b></p><dl>{dl}</dl>{f"<p class=cklinks>{ls}</p>" if ls else ""}<p class="ckfoot"><a href="/how-we-count/#{anchor}">How we count this</a> · {report(x["url"], label, nid, src, pt)}</p></div>'
+    return btn, panel
 def corrections():
     p = LK / "corrections.csv"
     return sorted(csv.DictReader(open(p, encoding="utf8")), key=lambda r: r["date"], reverse=True) if p.exists() else []

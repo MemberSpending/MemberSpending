@@ -32,6 +32,33 @@ for f, t in P.items():   # every member and senator page carries its own share c
         m = re.search(r'og:image" content="https://memberspending\.com(/cards/member/[^"]+\.jpg)"', t)
         if not m or not (S / m.group(1).lstrip("/")).is_file(): bad.append(f"{f.relative_to(S)}: no share card")
         elif (S / m.group(1).lstrip("/")).stat().st_size > 150_000: bad.append(f"{m.group(1)}: card over 150 KB")
+# Check this number (plan v30): every box at the top of a member or senator page has a check button, each button opens its own
+# panel, every panel names a source and links somewhere, and each House office panel's line numbers really are that office's
+# rows and the House's own total in the official files.
+LN = {}
+def line(f, n):
+    if f not in LN: LN[f] = (ROOT / "data/raw/sod" / f).read_text(encoding="latin1").split("\n")
+    return [x.strip() for x in next(csv.reader([LN[f][n - 1]]))] if 0 < n <= len(LN[f]) else [""]
+ckn = 0
+for f, t in P.items():
+    r = str(f.relative_to(S))
+    if not re.match(r"(member|senator)/[^/]+/index\.html$", r) or 'http-equiv="refresh"' in t or 'class="six"' not in t: continue
+    six = re.search(r'<div class="six">(.*?)</div></div>', t, re.S)
+    boxes = re.findall(r"<div(?: class=\w+)?><span>(.*?)</span><b>(.*?)</b>.*?</div>", six.group(0) if six else "")
+    btn = re.findall(r'class="chk" popovertarget="([^"]+)"', t); pan = {m[1]: m[2] for m in re.finditer(r'<div class="ckp" id="([^"]+)" popover(.*?)(?=<div class="ckp"|</section>)', t, re.S)}
+    for span, val in boxes:
+        if val != "n/a" and not re.search(rf"<span>{re.escape(span)}</span><b>{re.escape(val)}</b><small>.*?</small>(?:<button[^>]*class=\"add\"[^>]*>\+</button>)?<button type=\"button\" class=\"chk\"", t, re.S): bad.append(f"{r}: box {span} has no Check this number button")
+    for i in btn:
+        p_ = pan.get(i, ""); ckn += 1
+        if not p_: bad.append(f"{r}: check button {i} opens nothing"); continue
+        if "<dt>Source</dt>" not in p_ or "ckgo" not in p_ and "/how-we-count/#" not in p_: bad.append(f"{r}: panel {i} has no source or no link")
+        if m := re.search(r'data-q="(\d{4}q\d)" data-lines="(\d+)-(\d+)"(?: data-sum="(\d+):([\d.-]+)" data-org="([^"]+)")?', p_):
+            q, a, b, sl, sa, org = m.groups()
+            o_ = html.unescape(org or ""); so = line(f"{q}_summary.csv", int(sl)) if sl else []
+            if sl and (so[0] != o_ or len(so) < 3 or so[2] != "OFFICIAL EXPENSES OF MEMBERS TOTALS:"): bad.append(f"{r}: summary line {sl} is not the {o_} office total")
+            elif sl and abs(float(so[-1] or 0) - float(sa)) > .005: bad.append(f"{r}: summary line {sl} total is not {sa}")
+            if org and not all(re.fullmatch(r"\d{4} " + re.escape(o_[5:]), line(f"{q}_detail.csv", int(n_))[0]) for n_ in (a, b)): bad.append(f"{r}: detail lines {a}-{b} are not this office")
+if ckn < 3000: bad.append(f"only {ckn} Check this number buttons")
 for n in ("about", "how-we-count", "corrections"):   # trust pages: exist, no em dashes, every "How we count this" anchor is on the page
     t = P.get(S / n / "index.html")
     if t is None: bad.append(f"{n}/: missing"); continue

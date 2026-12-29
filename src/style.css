@@ -528,4 +528,17 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 
 /* privately paid trips: trip tables keep natural column widths and slide sideways on a phone */
 .trt td{min-width:112px}.trt td:nth-child(3){min-width:210px}.trt td:last-child{white-space:nowrap}
-@media(min-width:701px){.shelf.cm{display:flex;flex-wrap:wrap}.shelf.cm>.card{flex:1 1 340px;min-width:0}}.newls{margin:0 0 16px}
+@media(min-width:701px){.shelf.cm{display:flex;flex-wrap:wrap}.shelf.cm>.card{flex:1 1 340px;min-width:0}}.newls{margin:0 0 16px}/* Check this number (plan v30): a small button in the bottom corner of each box at the top of a member page, and its panel (native popover). */
+.six .chk{position:absolute;top:-13px;right:23px;width:22px;height:22px;padding:0;border:1px solid var(--edge);border-radius:50%;background:var(--card);color:var(--ink);cursor:pointer;display:grid;place-items:center}.six .chk::after{content:"";position:absolute;inset:-10px -2px -10px -10px}.six .chk svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.six .chk:hover,.six .chk:focus-visible{background:var(--ink);color:var(--bg)}
+.ckp{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-height:85dvh;overflow:auto;border:1px solid var(--edge);border-bottom:0;background:var(--card);color:var(--ink);padding:16px 18px 20px;box-shadow:0 -8px 40px rgba(0,0,0,.45);font-size:15px;line-height:1.45}
+.ckp::backdrop{background:rgba(2,6,15,.6)}
+@media(min-width:700px){.ckp{inset:0;margin:auto;width:min(560px,92vw);height:fit-content;border-bottom:1px solid var(--edge)}}
+.ckp .ckh{display:flex;justify-content:space-between;align-items:center;gap:12px}.ckp h2{margin:0;font-size:18px}
+.ckp .ckx{width:44px;height:44px;margin:-8px -10px -8px 0;border:0;background:none;color:var(--ink);font:400 28px/1 Inter,sans-serif;cursor:pointer}
+.ckp .ckv{margin:8px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}.ckp .ckv span{display:block;color:var(--mute);font-size:13px;font-weight:650;letter-spacing:.05em;text-transform:uppercase}.ckp .ckv b{font-size:26px;font-weight:850}
+.ckp dl{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:8px 14px;margin:0}.ckp dt{color:var(--mute);font-size:14px}.ckp dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:480px){.ckp dl{grid-template-columns:minmax(0,1fr);gap:2px}.ckp dd{margin-bottom:8px}}
+.ckp .cklinks{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}.ckp .ckgo{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--edge);color:var(--ink);text-decoration:none;font-weight:700}.ckp .ckgo:hover{background:var(--ink);color:var(--bg)}
+.ckp .ckfoot{margin:16px 0 0;color:var(--mute);font-size:14px}.ckp .ckfoot a{color:var(--ink)}
+/* buttons on the navy box: some light themes make --ink and --card both white there, so the + and check were invisible */
+.six .navy :is(.add,.chk){background:var(--navy);color:#fff;border-color:#c6d3ef}.six .navy :is(.add,.chk):hover,.six .navy :is(.add,.chk):focus-visible{background:#fff;color:var(--navy)}

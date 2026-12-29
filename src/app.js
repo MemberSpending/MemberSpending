@@ -424,6 +424,10 @@
     });
   });
   // Report a problem: a plain mailto (page address already in it); this only counts the click, with public page data, never anything about the visitor
+  // Check this number: the panel is a native popover; this only counts which number was checked (public page data, nothing about the visitor).
+  all('button.chk').forEach(function (b) {
+    b.addEventListener('click', function () { if (window.dataLayer) dataLayer.push({ event: 'check_number', number_id: b.dataset.id || '', source: b.dataset.src || '', page_type: /^\/senator\//.test(location.pathname) ? 'senator' : 'member' }); });
+  });
   all('a.report').forEach(function (a) {
     a.addEventListener('click', function () { if (window.dataLayer) dataLayer.push({ event: 'report_problem', number_id: a.dataset.id || '', source: a.dataset.src || '', page_type: a.dataset.pt || '' }); });
   });

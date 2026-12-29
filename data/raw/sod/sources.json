@@ -1,0 +1,66 @@
+{
+ "2024q4_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-02/OCTOBER-DECEMBER-2024-SOD-DETAIL-GRID-FINAL.csv"
+ },
+ "2024q4_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-02/OCTOBER-DECEMBER-2024-SOD-SUMMARY-GRID-FINAL.csv"
+ },
+ "2025q1_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-05/JANUARY-MARCH-2025-SOD-DETAIL-GRID-FINAL.csv"
+ },
+ "2025q1_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-05/JANUARY-MARCH-2025-SOD-SUMMARY-GRID-FINAL.csv"
+ },
+ "2025q2_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-08/APRIL-JUNE%202025%20SOD%20DETAIL%20GRID-FINAL.csv"
+ },
+ "2025q2_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-08/APRIL-JUNE%202025%20SOD%20SUMMARY%20GRID-FINAL.csv"
+ },
+ "2025q3_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-11/grids/JULY-SEPTEMBER%202025%20SOD%20DETAIL%20GRID-FINAL.csv"
+ },
+ "2025q3_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2025-11/grids/JULY-SEPTEMBER%202025%20SOD%20SUMMARY%20GRID-FINAL.csv"
+ },
+ "2025q4_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-02/OCT-DEC-2025-SOD-DETAIL-GRID-FINAL.csv"
+ },
+ "2025q4_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-02/OCT-DEC-2025-SOD-SUMMARY-GRID-FINAL.csv"
+ },
+ "2026q1_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-05/grids/JAN-MAR%202026%20SOD%20DETAIL%20GRID-FINAL.csv"
+ },
+ "2026q1_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-05/grids/JAN-MAR%202026%20SOD%20SUMMARY%20GRID-FINAL.csv"
+ },
+ "2026q2_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-08/grids/APRIL-JUNE%202026%20SOD%20DETAIL%20GRID-FINAL.csv"
+ },
+ "2026q2_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-08/grids/APRIL-JUNE%202026%20SOD%20SUMM%20GRID-FINAL.csv"
+ },
+ "2026q3_detail.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-11/grids/JULY-SEPT-2026-SOD-DETAIL-GRID-FINAL.csv"
+ },
+ "2026q3_summary.csv": {
+  "pulled": "2026-12-25",
+  "url": "https://www.house.gov/sites/default/files/2026-11/grids/JULY-SEPT-2026-SOD-SUMMARY-GRID-FINAL.csv"
+ }
+}

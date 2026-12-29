@@ -20,7 +20,7 @@ WORDS = r"(DEPUTY|ASSISTANT TO|CHIEF|SENIOR|LEGISLATIVE|COUNSEL|REGIONAL|STATE |
 PERSON = re.compile(r"^([A-Z][A-Za-z'’\- .]+, .+?) ?(-?\$-?[\d,]+\.\d\d)$")
 DOC = re.compile(r"^\S+ \d\d/\d\d/\d{4} (.+?) ?\d\d/\d\d/\d{4} \d\d/\d\d/\d{4} (.+?) (-?\$-?[\d,]*\.\d\d)$")
 SKIP = re.compile(r"STAFF|SENATOR|PER DIEM|TRANSPORTATION|INCIDENTAL|TICKET|MILEAGE|LODGING")
-raw = []   # (period, org, fy, header, rows)
+raw = []   # (period, org, fy, header, rows, [file, PDF page]) ; the page is for Check this number
 for f in sorted(D.glob("*.pdf")):
     d = pypdfium2.PdfDocument(f); prev = None
     for i in range(len(d)):
@@ -39,16 +39,16 @@ for f in sorted(D.glob("*.pdf")):
             for c, n in CATS.items():
                 if x := re.search(rf"^{re.escape(c)} ?(-?[\d,]+\.\d\d) ?(-?[\d,]+\.\d\d)$", t, re.M): h["cats"][n] = -money(x[1])
             h["period"] = -money(re.search(r"ORGANIZATION TOTALS \S+ (-?\$-?[\d,]*\.\d\d) ", t)[1])
-            raw.append([per, *k, h, []]); prev = k
+            raw.append([per, *k, h, [], [f.stem, i + 1]]); prev = k
         if prev == k: raw[-1][4].extend(t.split("DETAILED AND SUMMARY STATEMENT")[0].split("START END\n")[-1].split("\n"))
 staff = {re.split(WORDS, m[1], maxsplit=1)[0].strip() for r in raw for l in r[4] if (m := PERSON.match(l))}
 sets = {frozenset(x for x in norm(n) if len(x) > 1) for n in staff}
 out = defaultdict(lambda: {"half": {}, "budget": {}}); bad = Counter(); off = []; noT = 0; checked = 0
-A = defaultdict(lambda: {"total": 0, "cats": Counter(), "rows": [], "vend": Counter()})
-for per, name, fy, h, rows in raw:
+A = defaultdict(lambda: {"total": 0, "cats": Counter(), "rows": [], "vend": Counter(), "pages": []})
+for per, name, fy, h, rows, pg in raw:
     b = who(name)
     if not b: bad[name] += 1; continue
-    a = A[b, per]; a["total"] += h["period"]
+    a = A[b, per]; a["total"] += h["period"]; a["pages"].append([*pg, fy, round(h["period"], 2)])
     if abs(sum(h["cats"].values()) - h["period"]) > 1: off.append((name, per, fy, round(sum(h["cats"].values()) - h["period"], 2)))
     a["cats"].update(h["cats"]); got = 0; want = None
     for l in rows:
@@ -71,6 +71,6 @@ for (b, per), a in A.items():
         part = re.search(r" (FROM|TO) [A-Z]{3}", t); g = "State Director" if re.match(r"STATE DIRECTOR", t) else title_group(t)
         if g: T[g].append((not part, p))
     out[b]["half"][per] = {"total": round(a["total"], 2), "cats": {k: round(v, 2) for k, v in a["cats"].items()}, "staff": len({(r[0], r[1][:8]) for r in cur if "INTERN" not in r[1][:8]}),
-        "titles": {g: max([p for full, p in L if full], default=None) for g, L in T.items() if g != "Paid Intern"}, "vendors": [[v, round(x, 2)] for v, x in a["vend"].most_common(8) if x > 0]}
+        "titles": {g: max([p for full, p in L if full], default=None) for g, L in T.items() if g != "Paid Intern"}, "vendors": [[v, round(x, 2)] for v, x in a["vend"].most_common(8) if x > 0], "pages": a["pages"]}
 print("periods", sorted({p for _, p in A}), {p: sum(1 for _, q in A if q == p) for p in {p for _, p in A}}, "| payrolls checked:", checked, "without a total:", noT, "| not adding up:", len(off), off[:12])
 (ROOT / "data/lookup/senate_spend.json").write_text(json.dumps(out, separators=(",", ":")))
