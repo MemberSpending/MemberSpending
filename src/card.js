@@ -240,7 +240,8 @@
       var raw = p.n && p.n[rw.k] && p.n[rw.k][2]; if (raw > 0 && /^\$/.test(num)) v = raw;   // the exact amount when the data has it
       var exact = v >= 1000 && /^\$/.test(num) ? '$' + Math.round(v).toLocaleString('en-US') : '';
       var fair = exact && exact !== big ? 'Exact total ' + exact + '.' : '', st = p.n && p.n.staff;
-      if (rw.k === 'office') fair += (fair ? ' ' : '') + (st && dol(st[0]) && v && st[1] === n[1] ? 'Includes ' + st[0] + ' in staff pay (' + Math.round(dol(st[0]) / v * 100) + '%).' : 'Includes staff pay.');   // a share only when both cover the same months
+      if (rw.k === 'office') fair += (fair ? ' ' : '') + (st && dol(st[0]) && v && st[1] === n[1] ? 'Includes ' + st[0] + ' in staff pay (' + Math.round(dol(st[0]) / v * 100) + '%).'
+        : st && st[2] > 0 && st[2] <= 100 ? 'Includes staff pay: ' + st[2] + '% of office spending in ' + st[1] + '.' : 'Includes staff pay.');   // never a share across different months: the staff share is for its own months, named
       var lab = label(rw, true), full = p.name, one = SRC(rw.k, p.sen), srcs = cd.src.filter(function (t) { return t.indexOf(one) === 0 || t.indexOf(one.replace('Federal Election Commission', 'FEC')) === 0; });
       if (!srcs.length) srcs = cd.src;   // only the source of the one number shown
       if (!tall) {

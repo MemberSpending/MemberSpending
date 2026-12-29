@@ -542,3 +542,5 @@ html:not([data-theme]) .deck .near button::after{content:"";position:absolute;in
 .ckp .ckfoot{margin:16px 0 0;color:var(--mute);font-size:14px}.ckp .ckfoot a{color:var(--ink)}
 /* buttons on the navy box: some light themes make --ink and --card both white there, so the + and check were invisible */
 .six .navy :is(.add,.chk){background:var(--navy);color:#fff;border-color:#c6d3ef}.six .navy :is(.add,.chk):hover,.six .navy :is(.add,.chk):focus-visible{background:#fff;color:var(--navy)}
+
+.dstn{margin:0;font-size:13px;color:var(--mute)}.dstn:empty{display:none}

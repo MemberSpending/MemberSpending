@@ -22,6 +22,7 @@
   var clean = function (l, ok) { return (Array.isArray(l) ? l : []).map(function (x) { return x && x.k ? x.k : x; }).filter(function (k, i, a) { return ok.indexOf(k) > -1 && a.indexOf(k) === i; }).slice(0, MAX); };
   S.one = clean(S.one || S.items, ONE); S.two = S.two ? clean(S.two, TWO) : null; delete S.items;
   if (!M.SIZES[S.size]) S.size = 'x';
+  if (S.style !== 'big') S.style = 'full';
   if (S.ch !== 'H' && S.ch !== 'S') S.ch = S.a ? chOf(S.a) : 'H';
   ['a', 'b'].forEach(function (k) { if (typeof S[k] !== 'string' || chOf(S[k]) !== S.ch) S[k] = null; });
   if (S.b && S.b === S.a) S.b = null; if (!S.a && S.b) { S.a = S.b; S.b = null; }
@@ -57,6 +58,7 @@
     '<button type="button" class="dzipt" aria-expanded="false" aria-controls="dzip">Your ZIP vs Their ZIP</button><div class="dzip" id="dzip" hidden>' +
     '<label>Your ZIP<input inputmode="numeric" maxlength="5" autocomplete="off" data-s="a"></label><label>Their ZIP<input inputmode="numeric" maxlength="5" autocomplete="off" data-s="b"></label><div class="dzhits"></div>' +
     '<p class="dnote">ZIPs stay on this device: they are not saved, not sent and never on the card.</p></div></section>' +
+    '<section><h3>Card style</h3><div class="dch dst" role="group" aria-label="Card style"><button type="button" data-st="full" aria-pressed="false">All numbers</button><button type="button" data-st="big" aria-pressed="false">Big number</button></div><p class="dnote dstn"></p></section>' +
     '<section><h3>Card size</h3><div class="dsz" role="group" aria-label="Card size">' + sizeBtns() + '</div></section>' +
     '<div class="dact"><button type="button" data-do="share">Share</button><button type="button" data-do="down">Download</button></div><p class="dsay"></p></div>';
   document.body.append(live, tab, back, dr);
@@ -154,6 +156,11 @@
   });
   // Card size
   var marks = function () { all('[data-z]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.z === S.size); }); };
+  // Card style: "Big number" (owner 2026-12-29) is one person and the first number only, drawn huge
+  var bigOn = function () { return S.style === 'big' && people().length === 1 && list().length > 0; };
+  var stMarks = function () { all('[data-st]', dr).forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.st === S.style); });
+    $('.dstn', dr).textContent = S.style !== 'big' ? '' : people().length > 1 ? 'Big number shows one person. With two people the card shows all numbers.' : 'Shows your first number. Drag a number to the top to pick it.'; };
+  $('.dst', dr).addEventListener('click', function (e) { var b = e.target.closest('[data-st]'); if (!b || b.dataset.st === S.style) return; S.style = b.dataset.st; save(); stMarks(); draw(); ga('card_style', { style: S.style }); });
   var setSize = function (z) { if (!M.SIZES[z]) return; S.size = z; save(); marks(); draw(); };
   $('.dsz', dr).addEventListener('click', function (e) { var b = e.target.closest('[data-z]'); if (b) setSize(b.dataset.z); });
   // The card: card.js, exactly the numbers in "Your numbers", in that order, for the people in "Comparing"
@@ -161,7 +168,7 @@
   var cd = function () { return M.card(people(), list()); };
   var label = function () { var p = people(), z = M.SIZES[S.size]; return 'Card preview, ' + z[2] + ' size: ' + (p.length ? p.map(function (x) { return x[0]; }).join(' and ') : 'nobody picked yet') + (list().length ? ', ' + list().map(function (k) { return LBL[k]; }).join(', ') : ', no numbers yet'); };
   var sharp = function (c) { return c.isConnected ? Math.min(2.5, Math.max(2, window.devicePixelRatio || 1)) : 1; };   // on-screen canvases only; downloads keep the exact size
-  var paintTo = function (c) { var res = M.draw(c, cd(), S.size, { redraw: draw, scale: sharp(c) }); c.setAttribute('aria-label', label()); c._res = res; return res; };
+  var paintTo = function (c) { var res = M.draw(c, cd(), S.size, { redraw: draw, scale: sharp(c), style: bigOn() ? 'big' : '' }); stMarks(); c.setAttribute('aria-label', label()); c._res = res; return res; };
   var fit = function () {   // the preview as large as it fits: desktop the left pane (wide cards up to 1100px), phones full width, tall at least 60% of the screen height
     if (dr.hidden) return; var z = M.SIZES[S.size], W = z[0], H = z[1], phone = innerWidth < 760;
     if (phone) pane.style.height = Math.round(H > W ? innerHeight * .64 + 20 : (innerWidth - 20) * H / W + 20) + 'px'; else pane.style.height = '';
@@ -176,7 +183,7 @@
   };
   // Share and Download: the same canvas, at full size. Share text carries the page links (never on a comparison picture).
   var links = function () { return people().map(function (p) { return location.origin + '/c/' + p.c + '/'; }); };
-  var stat = function (m) { return { method: m, card_size: S.size, number_count: list().length, people: people().length, chamber: S.ch === 'S' ? 'senate' : 'house' }; };
+  var stat = function (m) { return { method: m, card_size: S.size, card_style: bigOn() ? 'big' : 'full', number_count: list().length, people: people().length, chamber: S.ch === 'S' ? 'senate' : 'house' }; };
   var blob = function () { return new Promise(function (r) { var c = document.createElement('canvas'); paintTo(c); c.toBlob(r, 'image/png'); }); };   // a fresh canvas, so the file is the exact card size
   var act = function (d, c) {
     var L = links(); if (!L.length) { tell('Pick Person A first.', true); return; }
