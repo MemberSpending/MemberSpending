@@ -47,11 +47,21 @@ def photos():
     print("missing photos:", [x for x in pool(one, reps()) if x])
 
 def votes():
-    """The Clerk answers a tiny placeholder for roll calls that don't exist yet, so walk forward until one isn't a vote."""
+    """Walk forward until a roll call isn't a vote. The Clerk used to answer a tiny placeholder past the last vote; since
+    2026-12-29 it answers 500 "The vote file could not be read". A 500 counts as the end only when the next number is
+    a 500 too, so a short Clerk outage on a real vote stops the walk with an error instead of skipping that vote."""
+    def fetch(y, n):
+        try: return get(f"https://clerk.house.gov/evs/{y}/roll{n:03d}.xml", tries=2)
+        except urllib.error.HTTPError as e:
+            if e.code == 500: return None
+            raise
     def one(a):
         y, n = a; p = RAW / f"votes/{y}/{n:03d}.xml"
         if p.exists(): return True
-        d = get(f"https://clerk.house.gov/evs/{y}/roll{n:03d}.xml")
+        d = fetch(y, n)
+        if d is None:
+            if fetch(y, n + 1) is None: return False
+            raise RuntimeError(f"Clerk answered 500 for {y} roll {n} but roll {n + 1} exists: try again later")
         if b"<rollcall-vote" not in d: return False
         p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(d); return True
     for y in C.YEARS:
